@@ -62,6 +62,7 @@ jobs:
 
           cat > app/src/com/example/douyinchat/MainActivity.java << 'EOF'
           package com.example.douyinchat;
+
           import android.annotation.SuppressLint;
           import android.app.Activity;
           import android.os.Bundle;
@@ -80,49 +81,85 @@ jobs:
               WebView webView;
               final Handler handler = new Handler(Looper.getMainLooper());
 
-              private static final String CLEAN_JS =
+              boolean isLoggedIn() {
+                  String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
+                  return ck != null && (ck.contains("sessionid=") || ck.contains("sid_tt="));
+              }
+
+              final String JS_NOT_LOGGED_IN =
                   "(function(){" +
-                  "var ds=document.querySelectorAll('[role=\"dialog\"],[class*=\"login-modal\"],[class*=\"loginModal\"]');" +
-                  "var hasLogin=false;" +
-                  "for(var i=0;i<ds.length;i++){" +
-                  "  var r=ds[i].getBoundingClientRect();" +
-                  "  if(r.width>120&&r.height>120){hasLogin=true;break;}" +
-                  "}" +
-                  "var s=document.getElementById('pure-chat-css');" +
-                  "if(!s){s=document.createElement('style');s.id='pure-chat-css';document.head.appendChild(s);}" +
-                  "var css='#douyin-right-container,main,article,[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"],[data-e2e=\"feed-active-video\"],video,nav,aside{display:none!important;visibility:hidden!important;}body{background:#161823!important;overflow:hidden!important;}';" +
-                  "if(hasLogin){css+='header{display:none!important;}';}" +
-                  "s.innerHTML=css;" +
-                  "if(!hasLogin){" +
-                  "  var els=document.querySelectorAll('button,div,span,a');" +
+                  "var s=document.getElementById('chat-style');" +
+                  "if(!s){s=document.createElement('style');s.id='chat-style';document.head.appendChild(s);}" +
+                  "s.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list']{display:none!important;}body{background:#161823!important;}\";" +
+                  "var bodyText=document.body.innerText||'';" +
+                  "var modalOpen=bodyText.indexOf('扫码登录')>=0||bodyText.indexOf('手机号登录')>=0||bodyText.indexOf('验证码登录')>=0;" +
+                  "var ds=document.querySelectorAll(\"[role='dialog'],[class*='login-modal'],[class*='loginModal'],[class*='login-panel'],[class*='account-login']\");" +
+                  "for(var i=0;i<ds.length;i++){var r=ds[i].getBoundingClientRect();if(r.width>150&&r.height>150){modalOpen=true;break;}}" +
+                  "if(!modalOpen&&!window.__loginClicked){" +
+                  "  var els=document.querySelectorAll(\"[data-e2e='login-button'],button,div,span,a\");" +
                   "  for(var j=0;j<els.length;j++){" +
                   "    var el=els[j];" +
-                  "    if(el.children.length<=1&&(el.innerText||'').trim()==='登录'){" +
-                  "      el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));" +
-                  "      el.click();break;" +
+                  "    if(el.innerText&&el.innerText.trim()==='登录'){" +
+                  "      var rc=el.getBoundingClientRect();" +
+                  "      if(rc.width>20&&rc.height>15){window.__loginClicked=true;el.click();break;}" +
                   "    }" +
                   "  }" +
                   "}" +
                   "})();";
 
-              boolean isLoggedIn() {
-                  String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
-                  return ck != null && (ck.contains("sessionid") || ck.contains("sid_guard"));
-              }
+              final String JS_LOGGED_IN =
+                  "(function(){" +
+                  "var href=location.href;" +
+                  "var isChat=href.indexOf('/messages')>=0||href.indexOf('/chat')>=0||!!document.querySelector(\"[class*='chat-list'],[class*='chatList'],[class*='conversation'],[data-e2e*='chat'],textarea\");" +
+                  "if(!isChat){" +
+                  "  if(!window.__chatClicked){" +
+                  "    var target=document.querySelector(\"[data-e2e='message']\");" +
+                  "    if(!target){" +
+                  "      var els=document.querySelectorAll('div,span,a,button');" +
+                  "      for(var i=0;i<els.length;i++){" +
+                  "        if(els[i].children.length===0&&els[i].innerText&&els[i].innerText.trim()==='消息'){" +
+                  "          var rc=els[i].getBoundingClientRect();" +
+                  "          if(rc.width>10&&rc.height>10){target=els[i];break;}" +
+                  "        }" +
+                  "      }" +
+                  "    }" +
+                  "    if(target){window.__chatClicked=true;target.click();}" +
+                  "  }" +
+                  "  return;" +
+                  "}" +
+                  "var s=document.getElementById('chat-style');" +
+                  "if(!s){s=document.createElement('style');s.id='chat-style';document.head.appendChild(s);}" +
+                  "s.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list']{display:none!important;}body{background:#161823!important;}\";" +
+                  "var hideNames={'精选':1,'推荐':1,'AI抖音':1,'关注':1,'朋友':1,'我的':1,'短剧':1,'小游戏':1};" +
+                  "var all=document.querySelectorAll('div,span,a,button');" +
+                  "for(var k=0;k<all.length;k++){" +
+                  "  var node=all[k];" +
+                  "  if(node.children.length===0&&node.innerText){" +
+                  "    var txt=node.innerText.trim();" +
+                  "    if(hideNames[txt]){" +
+                  "      var r2=node.getBoundingClientRect();" +
+                  "      if(r2.width>0&&r2.width<110&&r2.height<100){" +
+                  "        node.style.display='none';" +
+                  "        if(node.parentElement&&node.parentElement.getBoundingClientRect().width<110){" +
+                  "          node.parentElement.style.display='none';" +
+                  "        }" +
+                  "      }" +
+                  "    }" +
+                  "  }" +
+                  "}" +
+                  "})();";
 
-              final Runnable cleanupTimer = new Runnable() {
+              final Runnable tick = new Runnable() {
                   @Override
                   public void run() {
-                      if (webView == null) return;
-                      if (isLoggedIn()) {
-                          String url = webView.getUrl();
-                          if (url == null || !url.contains("/messages")) {
-                              webView.loadUrl("https://www.douyin.com/messages");
+                      if (webView != null) {
+                          if (isLoggedIn()) {
+                              webView.evaluateJavascript(JS_LOGGED_IN, null);
+                          } else {
+                              webView.evaluateJavascript(JS_NOT_LOGGED_IN, null);
                           }
-                          return;
                       }
-                      webView.evaluateJavascript(CLEAN_JS, null);
-                      handler.postDelayed(this, 300);
+                      handler.postDelayed(this, 500);
                   }
               };
 
@@ -193,34 +230,20 @@ jobs:
                       }
 
                       @Override
-                      public void onPageCommitVisible(WebView view, String url) {
-                          super.onPageCommitVisible(view, url);
-                          if (!isLoggedIn()) {
-                              view.evaluateJavascript(CLEAN_JS, null);
-                          }
-                      }
-
-                      @Override
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-                          if (isLoggedIn()) {
-                              if (url == null || !url.contains("/messages")) {
-                                  view.loadUrl("https://www.douyin.com/messages");
-                              }
-                          } else {
-                              view.evaluateJavascript(CLEAN_JS, null);
-                              handler.removeCallbacks(cleanupTimer);
-                              handler.postDelayed(cleanupTimer, 300);
-                          }
+                          windowReset(url);
                       }
                   });
 
-                  if (isLoggedIn()) {
-                      webView.loadUrl("https://www.douyin.com/messages");
-                  } else {
-                      webView.loadUrl("https://www.douyin.com/");
-                      handler.postDelayed(cleanupTimer, 300);
+                  webView.loadUrl("https://www.douyin.com/");
+                  handler.postDelayed(tick, 500);
+              }
+
+              void windowReset(String url) {
+                  if (url != null && url.startsWith("https://www.douyin.com/")) {
+                      webView.evaluateJavascript("window.__loginClicked=false;window.__chatClicked=false;", null);
                   }
               }
 
@@ -243,7 +266,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
-                  handler.removeCallbacks(cleanupTimer);
+                  handler.removeCallbacks(tick);
                   super.onDestroy();
               }
           }
