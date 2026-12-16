@@ -90,58 +90,121 @@ jobs:
                   "(function(){" +
                   "var s=document.getElementById('chat-style');" +
                   "if(!s){s=document.createElement('style');s.id='chat-style';document.head.appendChild(s);}" +
-                  "s.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list']{display:none!important;}body{background:#161823!important;}\";" +
+                  "s.innerHTML='video,[data-e2e=\"feed-active-video\"],[data-e2e=\"video-card\"],[data-e2e=\"scroll-list\"]{display:none!important;}body{background:#161823!important;}';" +
                   "var bodyText=document.body.innerText||'';" +
                   "var modalOpen=bodyText.indexOf('扫码登录')>=0||bodyText.indexOf('手机号登录')>=0||bodyText.indexOf('验证码登录')>=0;" +
-                  "var ds=document.querySelectorAll(\"[role='dialog'],[class*='login-modal'],[class*='loginModal'],[class*='login-panel'],[class*='account-login']\");" +
+                  "var ds=document.querySelectorAll('[role=\"dialog\"],[class*=\"login-modal\"],[class*=\"loginModal\"],[class*=\"login-panel\"],[class*=\"account-login\"]');" +
                   "for(var i=0;i<ds.length;i++){var r=ds[i].getBoundingClientRect();if(r.width>150&&r.height>150){modalOpen=true;break;}}" +
-                  "if(!modalOpen&&!window.__loginClicked){" +
-                  "  var els=document.querySelectorAll(\"[data-e2e='login-button'],button,div,span,a\");" +
+                  "var now=Date.now();" +
+                  "if(!modalOpen&&(!window.__lastLoginClick||now-window.__lastLoginClick>3000)){" +
+                  "  var els=document.querySelectorAll('[data-e2e=\"login-button\"],button,div,span,a');" +
                   "  for(var j=0;j<els.length;j++){" +
                   "    var el=els[j];" +
                   "    if(el.innerText&&el.innerText.trim()==='登录'){" +
                   "      var rc=el.getBoundingClientRect();" +
-                  "      if(rc.width>20&&rc.height>15){window.__loginClicked=true;el.click();break;}" +
+                  "      if(rc.width>20&&rc.height>15){window.__lastLoginClick=now;el.click();break;}" +
                   "    }" +
                   "  }" +
                   "}" +
                   "})();";
 
-              final String JS_LOGGED_IN =
+              final String JS_ENFORCE_FULL_CHAT =
                   "(function(){" +
-                  "var href=location.href;" +
-                  "var isChat=href.indexOf('/messages')>=0||href.indexOf('/chat')>=0||!!document.querySelector(\"[class*='chat-list'],[class*='chatList'],[class*='conversation'],[data-e2e*='chat'],textarea\");" +
-                  "if(!isChat){" +
-                  "  if(!window.__chatClicked){" +
-                  "    var target=document.querySelector(\"[data-e2e='message']\");" +
+                  "var style=document.getElementById('pure-chat-style');" +
+                  "if(!style){style=document.createElement('style');style.id='pure-chat-style';document.head.appendChild(style);}" +
+                  "style.innerHTML='html,body{overflow:hidden!important;background:#161823!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;} video,[data-e2e=\"feed-active-video\"],[data-e2e=\"video-card\"],[data-e2e=\"scroll-list\"],[data-e2e=\"feed\"]{display:none!important;} .pure-chat-root{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;z-index:2147483647!important;background:#161823!important;transform:none!important;margin:0!important;border-radius:0!important;} .pure-chat-root > div{width:100%!important;max-width:none!important;}' ;" +
+
+                  "var inputs=document.querySelectorAll('textarea,[contenteditable=\"true\"],input');" +
+                  "var inputEl=null;" +
+                  "for(var i=0;i<inputs.length;i++){" +
+                  "  var el=inputs[i];" +
+                  "  var ph=(el.getAttribute('placeholder')||el.innerText||'').trim();" +
+                  "  var r=el.getBoundingClientRect();" +
+                  "  if(r.width>40&&r.height>12&&(ph.indexOf('发送')>=0||ph.indexOf('消息')>=0||el.closest('[class*=\"chat\"],[class*=\"message\"]'))){" +
+                  "    inputEl=el;break;" +
+                  "  }" +
+                  "}" +
+                  "if(!inputEl){" +
+                  "  var texts=document.querySelectorAll('div,span,p');" +
+                  "  for(var t=0;t<texts.length;t++){" +
+                  "    if(texts[t].children.length===0&&(texts[t].innerText||'').trim()==='发送消息'){" +
+                  "      inputEl=texts[t];break;" +
+                  "    }" +
+                  "  }" +
+                  "}" +
+
+                  "if(!inputEl){" +
+                  "  style.innerHTML='html,body{overflow:hidden!important;background:#161823!important;width:100vw!important;height:100vh!important;} video,main,#douyin-right-container,[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"]{display:none!important;}';" +
+                  "  var hideNames={'精选':1,'推荐':1,'AI抖音':1,'关注':1,'朋友':1,'我的':1,'短剧':1,'小游戏':1};" +
+                  "  var all0=document.querySelectorAll('div,span,a,button');" +
+                  "  for(var z=0;z<all0.length;z++){" +
+                  "    var n0=all0[z];" +
+                  "    if(n0.children.length===0&&n0.innerText&&hideNames[n0.innerText.trim()]){" +
+                  "      var br0=n0.getBoundingClientRect();" +
+                  "      if(br0.width>0&&br0.width<120){n0.style.display='none';}" +
+                  "    }" +
+                  "  }" +
+                  "  var now=Date.now();" +
+                  "  if(!window.__lastChatClick||now-window.__lastChatClick>3000){" +
+                  "    var target=document.querySelector('[data-e2e=\"message\"]');" +
                   "    if(!target){" +
                   "      var els=document.querySelectorAll('div,span,a,button');" +
-                  "      for(var i=0;i<els.length;i++){" +
-                  "        if(els[i].children.length===0&&els[i].innerText&&els[i].innerText.trim()==='消息'){" +
-                  "          var rc=els[i].getBoundingClientRect();" +
-                  "          if(rc.width>10&&rc.height>10){target=els[i];break;}" +
+                  "      for(var j=0;j<els.length;j++){" +
+                  "        if(els[j].children.length===0&&(els[j].innerText||'').trim()==='消息'){" +
+                  "          var rc=els[j].getBoundingClientRect();" +
+                  "          if(rc.width>0&&rc.height>0){target=els[j];break;}" +
                   "        }" +
                   "      }" +
                   "    }" +
-                  "    if(target){window.__chatClicked=true;target.click();}" +
+                  "    if(target){window.__lastChatClick=now;target.click();}" +
                   "  }" +
                   "  return;" +
                   "}" +
-                  "var s=document.getElementById('chat-style');" +
-                  "if(!s){s=document.createElement('style');s.id='chat-style';document.head.appendChild(s);}" +
-                  "s.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list']{display:none!important;}body{background:#161823!important;}\";" +
-                  "var hideNames={'精选':1,'推荐':1,'AI抖音':1,'关注':1,'朋友':1,'我的':1,'短剧':1,'小游戏':1};" +
-                  "var all=document.querySelectorAll('div,span,a,button');" +
-                  "for(var k=0;k<all.length;k++){" +
-                  "  var node=all[k];" +
-                  "  if(node.children.length===0&&node.innerText){" +
-                  "    var txt=node.innerText.trim();" +
-                  "    if(hideNames[txt]){" +
-                  "      var r2=node.getBoundingClientRect();" +
-                  "      if(r2.width>0&&r2.width<110&&r2.height<100){" +
-                  "        node.style.display='none';" +
-                  "        if(node.parentElement&&node.parentElement.getBoundingClientRect().width<110){" +
-                  "          node.parentElement.style.display='none';" +
+
+                  "var cur=inputEl;" +
+                  "var best=null;" +
+                  "while(cur&&cur!==document.body){" +
+                  "  var txt=cur.innerText||'';" +
+                  "  var hasNav=(txt.indexOf('精选')>=0&&txt.indexOf('推荐')>=0);" +
+                  "  var rect=cur.getBoundingClientRect();" +
+                  "  if(!hasNav&&rect.width>=180&&rect.height>=window.innerHeight*0.45){" +
+                  "    best=cur;" +
+                  "    var st=window.getComputedStyle(cur);" +
+                  "    if(st.position==='fixed'||st.position==='absolute'){break;}" +
+                  "  }" +
+                  "  cur=cur.parentElement;" +
+                  "}" +
+
+                  "if(best){" +
+                  "  best.classList.add('pure-chat-root');" +
+                  "  var children=best.querySelectorAll('div');" +
+                  "  for(var k=0;k<children.length;k++){" +
+                  "    var c=children[k];" +
+                  "    var cr=c.getBoundingClientRect();" +
+                  "    if(cr.height>window.innerHeight*0.5&&cr.width>200&&cr.width<window.innerWidth-10&&c.querySelector('textarea,[contenteditable=\"true\"],input')){" +
+                  "      c.style.setProperty('width','100%','important');" +
+                  "      c.style.setProperty('max-width','100%','important');" +
+                  "      c.style.setProperty('flex','1 1 auto','important');" +
+                  "    }" +
+                  "  }" +
+                  "  var outs=document.querySelectorAll('header,nav,aside,#douyin-right-container,main,[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"],video');" +
+                  "  for(var m=0;m<outs.length;m++){" +
+                  "    if(!best.contains(outs[m])){outs[m].style.setProperty('display','none','important');}" +
+                  "  }" +
+                  "  var hideNames2={'精选':1,'推荐':1,'AI抖音':1,'关注':1,'朋友':1,'我的':1,'短剧':1,'小游戏':1};" +
+                  "  var all=document.querySelectorAll('div,span,a,button');" +
+                  "  for(var n=0;n<all.length;n++){" +
+                  "    var item=all[n];" +
+                  "    if(best.contains(item))continue;" +
+                  "    if(item.children.length===0&&item.innerText){" +
+                  "      var label=item.innerText.trim();" +
+                  "      if(hideNames2[label]){" +
+                  "        var br=item.getBoundingClientRect();" +
+                  "        if(br.width>0&&br.width<120){" +
+                  "          item.style.setProperty('display','none','important');" +
+                  "          if(item.parentElement&&!best.contains(item.parentElement)){" +
+                  "            item.parentElement.style.setProperty('display','none','important');" +
+                  "          }" +
                   "        }" +
                   "      }" +
                   "    }" +
@@ -154,12 +217,12 @@ jobs:
                   public void run() {
                       if (webView != null) {
                           if (isLoggedIn()) {
-                              webView.evaluateJavascript(JS_LOGGED_IN, null);
+                              webView.evaluateJavascript(JS_ENFORCE_FULL_CHAT, null);
                           } else {
                               webView.evaluateJavascript(JS_NOT_LOGGED_IN, null);
                           }
                       }
-                      handler.postDelayed(this, 500);
+                      handler.postDelayed(this, 300);
                   }
               };
 
@@ -233,18 +296,16 @@ jobs:
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-                          windowReset(url);
+                          if (isLoggedIn()) {
+                              view.evaluateJavascript(JS_ENFORCE_FULL_CHAT, null);
+                          } else {
+                              view.evaluateJavascript(JS_NOT_LOGGED_IN, null);
+                          }
                       }
                   });
 
                   webView.loadUrl("https://www.douyin.com/");
-                  handler.postDelayed(tick, 500);
-              }
-
-              void windowReset(String url) {
-                  if (url != null && url.startsWith("https://www.douyin.com/")) {
-                      webView.evaluateJavascript("window.__loginClicked=false;window.__chatClicked=false;", null);
-                  }
+                  handler.postDelayed(tick, 300);
               }
 
               @Override
