@@ -9,27 +9,40 @@ jobs:
       - name: Build WebView APK
         run: |
           set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          # 1. 直接使用系统预装的 Android SDK
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME"
 
-          if ! ls "$ANDROID_HOME"/platforms/android-*/android.jar >/dev/null 2>&1 || ! ls "$ANDROID_HOME"/build-tools/*/aapt2 >/dev/null 2>&1; then
-            SDKMANAGER=$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1 || true)
+          # 2. 自动查找 sdkmanager (如果存在)
+          SDKMANAGER=$(command -v sdkmanager || find "$ANDROID_HOME" -name sdkmanager 2>/dev/null | head -n 1 || true)
+
+          # 3. 确保有 build-tools 和 platform (如果缺失则自动安装)
+          if [ -z "$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null)" ] || [ -z "$(ls -d "$ANDROID_HOME"/platforms/android-* 2>/dev/null)" ]; then
             if [ -n "$SDKMANAGER" ]; then
-              set +o pipefail
+              echo "Installing missing Android SDK components..."
               (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
               "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" >/dev/null 2>&1 || true
-              set -o pipefail
+            else
+              echo "sdkmanager not found, cannot auto-install."
             fi
           fi
 
-          PLAT=$(ls -1t "$ANDROID_HOME"/platforms/android-*/android.jar | head -n 1)
-          BT=$(dirname "$(ls -1t "$ANDROID_HOME"/build-tools/*/aapt2 | head -n 1)")
+          # 4. 定位 aapt2 和 android.jar
+          PLAT=$(ls -1t "$ANDROID_HOME"/platforms/android-*/android.jar 2>/dev/null | head -n 1 || true)
+          BT=$(dirname "$(ls -1t "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | head -n 1 || true)")
+          if [ -z "$PLAT" ] || [ -z "$BT" ]; then
+            echo "ERROR: Android SDK platform or build-tools not found."
+            echo "Platforms: $(ls "$ANDROID_HOME"/platforms 2>/dev/null || echo none)"
+            echo "Build-tools: $(ls "$ANDROID_HOME"/build-tools 2>/dev/null || echo none)"
+            exit 1
+          fi
           echo "PLAT=$PLAT"
           echo "BT=$BT"
 
+          # 5. 生成项目文件并编译 (与之前相同)
           mkdir -p app/src/com/example/douyinchat app/classes
-
           cat > app/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.douyinchat">
