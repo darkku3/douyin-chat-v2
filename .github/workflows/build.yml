@@ -66,6 +66,7 @@ jobs:
           import android.annotation.SuppressLint;
           import android.app.Activity;
           import android.graphics.Color;
+          import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
           import android.os.Bundle;
           import android.os.Handler;
@@ -100,130 +101,178 @@ jobs:
                   return ck != null && (ck.contains("sessionid=") || ck.contains("sid_tt="));
               }
 
-              static final String JS_STYLE =
-                  "video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list'],[data-e2e='feed']{display:none!important;}" +
-                  "html,body{overflow:hidden!important;background:#161823!important;width:100vw!important;height:100vh!important;margin:0!important;padding:0!important;}" +
-                  ".dy-drawer{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:100vw!important;height:100vh!important;max-width:100vw!important;max-height:100vh!important;margin:0!important;padding:0!important;transform:none!important;z-index:2147483647!important;background:#161823!important;border-radius:0!important;box-sizing:border-box!important;}" +
-                  ".dy-full-width{width:100%!important;max-width:100%!important;flex:1 1 auto!important;}";
-
               static final String JS_TICK =
                   "(function(){" +
                   "var st=document.getElementById('dy-pure-style');" +
                   "if(!st){st=document.createElement('style');st.id='dy-pure-style';(document.head||document.documentElement).appendChild(st);}" +
-                  "st.innerHTML=\"" + JS_STYLE + "\";" +
-                  "function visible(el){if(!el)return false;var r=el.getBoundingClientRect();return r.width>10&&r.height>10;}" +
+                  "function vis(el){if(!el)return false;var r=el.getBoundingClientRect();var cs=getComputedStyle(el);return r.width>10&&r.height>10&&cs.display!=='none'&&cs.visibility!=='hidden';}" +
                   "function hide(el){if(el)el.style.setProperty('display','none','important');}" +
-                  "var inp=null;" +
-                  "var cands=document.querySelectorAll(\"textarea,[contenteditable='true'],input[type='text']\");" +
-                  "for(var i=0;i<cands.length;i++){" +
-                  "  var el=cands[i];" +
-                  "  var r=el.getBoundingClientRect();" +
-                  "  if(r.width<30||r.height<10)continue;" +
-                  "  var ph=(el.getAttribute('placeholder')||'')+' '+(el.innerText||'');" +
-                  "  if(ph.indexOf('发送')>=0||ph.indexOf('消息')>=0||el.closest(\"[class*='chat'],[class*='Chat'],[class*='message'],[class*='Message']\")){inp=el;break;}" +
-                  "}" +
-                  "var drawer=null;" +
-                  "if(inp){" +
-                  "  var cur=inp;" +
-                  "  while(cur&&cur!==document.body){" +
-                  "    var cs=getComputedStyle(cur);" +
-                  "    var rc=cur.getBoundingClientRect();" +
-                  "    if((cs.position==='fixed'||cs.position==='absolute')&&rc.height>300&&rc.width>200){drawer=cur;break;}" +
-                  "    if(/chat|message|im|drawer/i.test(cur.className||'')&&rc.height>300&&rc.width>200){drawer=cur;break;}" +
-                  "    cur=cur.parentElement;" +
-                  "  }" +
-                  "  if(!drawer){" +
-                  "    cur=inp;" +
-                  "    while(cur&&cur!==document.body){" +
-                  "      var rc2=cur.getBoundingClientRect();" +
-                  "      if(rc2.height>window.innerHeight*0.45&&rc2.width>=220){drawer=cur;}" +
-                  "      cur=cur.parentElement;" +
-                  "    }" +
-                  "  }" +
-                  "}" +
-                  "if(!drawer){" +
-                  "  var all=document.querySelectorAll('div,section,aside');" +
-                  "  for(var j=0;j<all.length;j++){" +
-                  "    var d=all[j];" +
-                  "    if(!visible(d))continue;" +
-                  "    var dr=d.getBoundingClientRect();" +
-                  "    if(dr.width>=240&&dr.height>=window.innerHeight*0.5){" +
-                  "      var cls=String(d.className||'');" +
-                  "      var txt=d.innerText||'';" +
-                  "      if((/chat|message|im-drawer|conversation/i.test(cls)&&!(txt.indexOf('精选')>=0&&txt.indexOf('推荐')>=0))||txt.indexOf('发送消息')>=0){" +
-                  "        var dcs=getComputedStyle(d);" +
-                  "        if(dcs.position==='fixed'||dcs.position==='absolute'||dr.right>=window.innerWidth-30){drawer=d;break;}" +
-                  "      }" +
-                  "    }" +
-                  "  }" +
-                  "}" +
-                  "if(drawer){" +
-                  "  var p=drawer.parentElement;" +
+                  "function resetAnc(el){" +
+                  "  var p=el?el.parentElement:null;" +
                   "  while(p&&p!==document.body){" +
                   "    p.style.setProperty('transform','none','important');" +
                   "    p.style.setProperty('filter','none','important');" +
                   "    p.style.setProperty('perspective','none','important');" +
-                  "    p.style.setProperty('overflow','visible','important');" +
+                  "    p.style.setProperty('contain','none','important');" +
+                  "    p.style.setProperty('backdrop-filter','none','important');" +
+                  "    p.style.setProperty('will-change','auto','important');" +
+                  "    var pr=p.getBoundingClientRect();" +
+                  "    if(pr.height>260&&pr.width>180){" +
+                  "      p.style.setProperty('left','0','important');" +
+                  "      p.style.setProperty('margin-left','0','important');" +
+                  "      p.style.setProperty('padding-left','0','important');" +
+                  "      p.style.setProperty('width','100vw','important');" +
+                  "      p.style.setProperty('max-width','100vw','important');" +
+                  "    }" +
                   "    p=p.parentElement;" +
                   "  }" +
-                  "  drawer.classList.add('dy-drawer');" +
-                  "  var kids=drawer.querySelectorAll('div,section');" +
-                  "  for(var k=0;k<kids.length;k++){" +
-                  "    var kid=kids[k];" +
-                  "    var kr=kid.getBoundingClientRect();" +
-                  "    if(kr.height>window.innerHeight*0.4&&kr.width>=200&&kr.width<window.innerWidth-10){kid.classList.add('dy-full-width');}" +
-                  "    if(kr.left<0){kid.style.setProperty('left','0','important');kid.style.setProperty('margin-left','0','important');kid.style.setProperty('transform','none','important');}" +
+                  "}" +
+
+                  "var bodyText=(document.body&&document.body.innerText)||'';" +
+                  "var modalOpen=false;" +
+                  "if(bodyText.indexOf('扫码登录')>=0||bodyText.indexOf('验证码登录')>=0||bodyText.indexOf('手机号登录')>=0||bodyText.indexOf('手机号')>=0&&bodyText.indexOf('登录')>=0){" +
+                  "  var dlgs=document.querySelectorAll(\"[role='dialog'],[class*='login-modal'],[class*='loginModal'],[class*='login-panel'],[class*='account-login'],[class*='login-container']\");" +
+                  "  for(var d=0;d<dlgs.length;d++){if(vis(dlgs[d])&&dlgs[d].getBoundingClientRect().width>180&&dlgs[d].getBoundingClientRect().height>150){modalOpen=true;break;}}" +
+                  "}" +
+
+                  "var anchor=null;" +
+                  "var ins=document.querySelectorAll(\"textarea,[contenteditable='true'],input[type='text']\");" +
+                  "for(var i=0;i<ins.length;i++){" +
+                  "  var el=ins[i],r=el.getBoundingClientRect();" +
+                  "  if(r.width<30||r.height<10)continue;" +
+                  "  var ph=(el.getAttribute('placeholder')||'')+' '+(el.innerText||'');" +
+                  "  if(ph.indexOf('发送')>=0||ph.indexOf('消息')>=0||el.closest(\"[class*='chat'],[class*='Chat'],[class*='message'],[class*='Message']\")){anchor=el;break;}" +
+                  "}" +
+                  "if(!anchor){" +
+                  "  var divs=document.querySelectorAll('div,span,p');" +
+                  "  for(var j=0;j<divs.length;j++){" +
+                  "    if(divs[j].children.length===0&&(divs[j].innerText||'').trim()==='发送消息'){anchor=divs[j];break;}" +
                   "  }" +
                   "}" +
-                  "var blocked=document.querySelectorAll('video,[data-e2e=\"feed-active-video\"],[data-e2e=\"video-card\"],[data-e2e=\"scroll-list\"],[data-e2e=\"feed\"],#douyin-right-container,main');" +
-                  "for(var m=0;m<blocked.length;m++){" +
-                  "  var b=blocked[m];" +
-                  "  if(drawer&&(b===drawer||b.contains(drawer)||drawer.contains(b)))continue;" +
-                  "  hide(b);" +
-                  "}" +
-                  "var sideLabels=['精选','推荐','AI抖音','关注','朋友','我的','短剧','小游戏'];" +
-                  "var allNodes=document.querySelectorAll('div,nav,aside,header,section');" +
-                  "for(var n=0;n<allNodes.length;n++){" +
-                  "  var node=allNodes[n];" +
-                  "  if(drawer&&(node===drawer||node.contains(drawer)||drawer.contains(node)))continue;" +
-                  "  var nr=node.getBoundingClientRect();" +
-                  "  var ncs=getComputedStyle(node);" +
-                  "  if((ncs.position==='fixed'||ncs.position==='sticky'||ncs.position==='absolute')&&nr.left<=20&&nr.width>0&&nr.width<=130&&nr.height>=200){" +
-                  "    var nt=node.innerText||'';" +
-                  "    for(var s=0;s<sideLabels.length;s++){if(nt.indexOf(sideLabels[s])>=0){hide(node);break;}}" +
-                  "  }" +
-                  "  if(nr.top<=15&&nr.height>25&&nr.height<=120&&nr.width>=window.innerWidth*0.5){" +
-                  "    var hasSearch=node.querySelector&&(node.querySelector(\"input[placeholder*='搜索']\")||node.querySelector(\"[data-e2e='login-button']\"));" +
-                  "    var nt2=node.innerText||'';" +
-                  "    if(hasSearch||(nt2.indexOf('投稿')>=0&&nt2.indexOf('通知')>=0)){hide(node);}" +
+                  "if(!anchor){" +
+                  "  var cds=document.querySelectorAll(\"[class*='message-drawer'],[class*='MessageDrawer'],[class*='chat-drawer'],[class*='ChatDrawer'],[class*='session-list'],[class*='sessionList'],[class*='conversation-list'],[class*='conversationList'],[class*='auxo-drawer'],[class*='semi-drawer'],[class*='semi-sheet']\");" +
+                  "  for(var k=0;k<cds.length;k++){" +
+                  "    var c=cds[k],cr=c.getBoundingClientRect();" +
+                  "    if(vis(c)&&cr.height>window.innerHeight*0.4&&cr.width>250){" +
+                  "      var ct=c.innerText||'';" +
+                  "      if(!(ct.indexOf('精选')>=0&&ct.indexOf('推荐')>=0&&ct.indexOf('小游戏')>=0)){anchor=c;break;}" +
+                  "    }" +
                   "  }" +
                   "}" +
-                  "return (inp||drawer)?'1':'0';" +
+
+                  "var drawer=null;" +
+                  "if(anchor){" +
+                  "  var cur=anchor;" +
+                  "  while(cur&&cur!==document.body){" +
+                  "    if(cur.id==='douyin-right-container'||cur.tagName==='MAIN'||cur.tagName==='HEADER'||cur.tagName==='NAV')break;" +
+                  "    var r2=cur.getBoundingClientRect(),cs2=getComputedStyle(cur),txt=cur.innerText||'';" +
+                  "    var hasSearch=(txt.indexOf('投稿')>=0&&txt.indexOf('通知')>=0);" +
+                  "    if(cs2.display!=='none'&&!hasSearch&&r2.height>window.innerHeight*0.35&&r2.width>=220){" +
+                  "      if(cs2.position==='fixed'||cs2.position==='absolute'||r2.right>=window.innerWidth-40){" +
+                  "        if(!(txt.indexOf('精选')>=0&&txt.indexOf('推荐')>=0&&txt.indexOf('小游戏')>=0)){drawer=cur;}" +
+                  "      }" +
+                  "    }" +
+                  "    cur=cur.parentElement;" +
+                  "  }" +
+                  "}" +
+
+                  "if(!drawer){" +
+                  "  st.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list'],[data-e2e='feed']{display:none!important;}html,body{background:#161823!important;}\";" +
+                  "  return modalOpen?'1':'0';" +
+                  "}" +
+
+                  "st.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list'],[data-e2e='feed'],main,#douyin-right-container{display:none!important;}html,body{overflow:hidden!important;background:#161823!important;margin:0!important;padding:0!important;width:100vw!important;height:100vh!important;}\";" +
+                  "resetAnc(drawer);" +
+                  "drawer.style.setProperty('position','fixed','important');" +
+                  "drawer.style.setProperty('top','0','important');" +
+                  "drawer.style.setProperty('left','0','important');" +
+                  "drawer.style.setProperty('right','0','important');" +
+                  "drawer.style.setProperty('bottom','0','important');" +
+                  "drawer.style.setProperty('width','100vw','important');" +
+                  "drawer.style.setProperty('height','100vh','important');" +
+                  "drawer.style.setProperty('max-width','100vw','important');" +
+                  "drawer.style.setProperty('max-height','100vh','important');" +
+                  "drawer.style.setProperty('margin','0','important');" +
+                  "drawer.style.setProperty('padding','0','important');" +
+                  "drawer.style.setProperty('transform','none','important');" +
+                  "drawer.style.setProperty('z-index','2147483647','important');" +
+                  "drawer.style.setProperty('background','#161823','important');" +
+                  "drawer.style.setProperty('border-radius','0','important');" +
+                  "drawer.style.setProperty('box-sizing','border-box','important');" +
+
+                  "var kids=drawer.querySelectorAll('div,section,header,main');" +
+                  "for(var m=0;m<kids.length;m++){" +
+                  "  var kk=kids[m],kr=kk.getBoundingClientRect(),kcs=getComputedStyle(kk);" +
+                  "  if(kr.left<0||parseFloat(kcs.marginLeft||'0')<0){" +
+                  "    kk.style.setProperty('left','0','important');" +
+                  "    kk.style.setProperty('margin-left','0','important');" +
+                  "    kk.style.setProperty('transform','none','important');" +
+                  "  }" +
+                  "  if(kr.height>220&&kr.width>=180&&kr.width<window.innerWidth-8){" +
+                  "    kk.style.setProperty('width','100%','important');" +
+                  "    kk.style.setProperty('max-width','100%','important');" +
+                  "    kk.style.setProperty('flex','1 1 auto','important');" +
+                  "  }" +
+                  "}" +
+
+                  "var outside=document.querySelectorAll('header,nav,aside,main,#douyin-right-container,[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"],video');" +
+                  "for(var n=0;n<outside.length;n++){" +
+                  "  var o=outside[n];" +
+                  "  if(o===drawer||o.contains(drawer)||drawer.contains(o))continue;" +
+                  "  hide(o);" +
+                  "}" +
+                  "var allEls=document.querySelectorAll('div,section,nav,aside,header');" +
+                  "for(var q=0;q<allEls.length;q++){" +
+                  "  var qe=allEls[q];" +
+                  "  if(qe===drawer||qe.contains(drawer)||drawer.contains(qe))continue;" +
+                  "  if(!vis(qe))continue;" +
+                  "  var qr=qe.getBoundingClientRect(),qcs=getComputedStyle(qe),qt=qe.innerText||'';" +
+                  "  if(qr.left<=15&&qr.width>0&&qr.width<=110&&qr.height>=200&&(qcs.position==='fixed'||qcs.position==='sticky'||qcs.position==='absolute')){" +
+                  "    if(qt.indexOf('精选')>=0||qt.indexOf('推荐')>=0||qt.indexOf('小游戏')>=0){hide(qe);}" +
+                  "  }" +
+                  "  if(qr.top<=20&&qr.height>=28&&qr.height<=120&&qr.width>=window.innerWidth*0.5){" +
+                  "    var hasSearchInput=qe.querySelector&&(qe.querySelector(\"input[placeholder*='搜索']\")||qe.querySelector(\"[data-e2e='login-button']\"));" +
+                  "    if(hasSearchInput||(qt.indexOf('投稿')>=0&&qt.indexOf('通知')>=0)){hide(qe);}" +
+                  "  }" +
+                  "}" +
+                  "return '1';" +
                   "})();";
 
               static final String JS_OPEN_LOGIN =
                   "(function(){" +
+                  "var st=document.getElementById('dy-pure-style');" +
+                  "if(st){st.innerHTML=\"video,[data-e2e='feed-active-video'],[data-e2e='video-card'],[data-e2e='scroll-list'],[data-e2e='feed']{display:none!important;}html,body{background:#161823!important;}\";}" +
                   "var els=document.querySelectorAll(\"[data-e2e='login-button'],button,div,span,a\");" +
                   "for(var i=0;i<els.length;i++){" +
                   "  var t=(els[i].innerText||'').trim();" +
-                  "  if(t==='登录'||t==='立即登录'){" +
-                  "    var r=els[i].getBoundingClientRect();" +
-                  "    if(r.width>15&&r.height>10){els[i].click();return;}" +
+                  "  var r=els[i].getBoundingClientRect();" +
+                  "  if((t==='登录'||t==='立即登录'||t==='手机号登录')&&r.width>10&&r.height>10){" +
+                  "    els[i].click();return;" +
                   "  }" +
                   "}" +
+                  "var m=document.querySelector(\"[data-e2e='message']\");" +
+                  "if(m&&m.getBoundingClientRect().width>0){m.click();return;}" +
+                  "var msgs=document.querySelectorAll('div,span,a,button');" +
+                  "for(var j=0;j<msgs.length;j++){" +
+                  "  if(msgs[j].children.length===0&&(msgs[j].innerText||'').trim()==='消息'){" +
+                  "    var r2=msgs[j].getBoundingClientRect();" +
+                  "    if(r2.width>0&&r2.height>0){msgs[j].click();return;}" +
+                  "  }" +
+                  "}" +
+                  "if(location.href.indexOf('douyin.com')<0){location.href='https://www.douyin.com/';}" +
                   "})();";
 
               static final String JS_OPEN_CHAT =
                   "(function(){" +
-                  "var target=document.querySelector(\"[data-e2e='message']\");" +
-                  "if(!target){" +
-                  "  var els=document.querySelectorAll('div,span,a,button');" +
-                  "  for(var i=0;i<els.length;i++){" +
-                  "    if(els[i].children.length===0&&(els[i].innerText||'').trim()==='消息'){target=els[i];break;}" +
+                  "var m=document.querySelector(\"[data-e2e='message']\");" +
+                  "if(m&&m.getBoundingClientRect().width>0){m.click();return;}" +
+                  "var els=document.querySelectorAll('div,span,a,button');" +
+                  "for(var i=0;i<els.length;i++){" +
+                  "  if(els[i].children.length===0&&(els[i].innerText||'').trim()==='消息'){" +
+                  "    var r=els[i].getBoundingClientRect();" +
+                  "    if(r.width>0&&r.height>0){els[i].click();return;}" +
                   "  }" +
                   "}" +
-                  "if(target){target.click();return;}" +
-                  "if(location.href.indexOf('/messages')<0){location.href='https://www.douyin.com/messages';}" +
                   "})();";
 
               final Runnable tick = new Runnable() {
@@ -237,15 +286,15 @@ jobs:
                                       @Override
                                       public void run() {
                                           if (chatBtn != null) {
-                                              boolean open = value != null && value.contains("1");
-                                              chatBtn.setVisibility(open ? View.GONE : View.VISIBLE);
+                                              boolean shouldHide = value != null && value.contains("1");
+                                              chatBtn.setVisibility(shouldHide ? View.GONE : View.VISIBLE);
                                           }
                                       }
                                   });
                               }
                           });
                       }
-                      handler.postDelayed(this, 300);
+                      handler.postDelayed(this, 350);
                   }
               };
 
@@ -259,23 +308,23 @@ jobs:
                   root.addView(webView, new FrameLayout.LayoutParams(-1, -1));
 
                   chatBtn = new TextView(this);
-                  chatBtn.setText("💬 私信");
-                  chatBtn.setTextColor(Color.WHITE);
-                  chatBtn.setTextSize(15);
-                  chatBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+                  chatBtn.setText("私信");
+                  chatBtn.setTextColor(Color.parseColor("#161823"));
+                  chatBtn.setTextSize(17);
+                  chatBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  chatBtn.setPadding(dp(28), dp(12), dp(28), dp(12));
                   GradientDrawable bg = new GradientDrawable();
-                  bg.setColor(Color.parseColor("#FE2C55"));
-                  bg.setCornerRadius(dp(20));
+                  bg.setColor(Color.parseColor("#F2F3F5"));
+                  bg.setCornerRadius(dp(24));
+                  bg.setStroke(dp(1), Color.parseColor("#E5E6EB"));
                   chatBtn.setBackground(bg);
-                  chatBtn.setElevation(dp(8));
+                  chatBtn.setElevation(dp(6));
 
                   FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.WRAP_CONTENT,
                       ViewGroup.LayoutParams.WRAP_CONTENT,
-                      Gravity.TOP | Gravity.END
+                      Gravity.CENTER
                   );
-                  lp.topMargin = dp(48);
-                  lp.rightMargin = dp(16);
                   root.addView(chatBtn, lp);
                   setContentView(root);
 
@@ -283,10 +332,10 @@ jobs:
                       @Override
                       public void onClick(View v) {
                           if (webView == null) return;
-                          if (!isLoggedIn()) {
-                              webView.evaluateJavascript(JS_OPEN_LOGIN, null);
-                          } else {
+                          if (isLoggedIn()) {
                               webView.evaluateJavascript(JS_OPEN_CHAT, null);
+                          } else {
+                              webView.evaluateJavascript(JS_OPEN_LOGIN, null);
                           }
                       }
                   });
@@ -345,15 +394,33 @@ jobs:
                       }
 
                       @Override
-                      public void onPageFinished(WebView view, String url) {
+                      public void onPageFinished(final WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-                          view.evaluateJavascript(JS_TICK, null);
+                          if (!isLoggedIn()) {
+                              handler.postDelayed(new Runnable() {
+                                  @Override
+                                  public void run() {
+                                      if (!isLoggedIn() && webView != null) {
+                                          webView.evaluateJavascript(JS_OPEN_LOGIN, null);
+                                      }
+                                  }
+                              }, 900);
+                          } else {
+                              handler.postDelayed(new Runnable() {
+                                  @Override
+                                  public void run() {
+                                      if (isLoggedIn() && webView != null) {
+                                          webView.evaluateJavascript(JS_OPEN_CHAT, null);
+                                      }
+                                  }
+                              }, 600);
+                          }
                       }
                   });
 
                   webView.loadUrl("https://www.douyin.com/");
-                  handler.postDelayed(tick, 300);
+                  handler.postDelayed(tick, 350);
               }
 
               @Override
