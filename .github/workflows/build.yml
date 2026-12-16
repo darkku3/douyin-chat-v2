@@ -9,10 +9,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Build WebView APK
         run: |
-          yes | sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/cmdline-tools/bin:$PATH"
+          (yes | sdkmanager --licenses > /dev/null) || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" > /dev/null
           mkdir -p app/src/com/example/douyinchat app/gen app/classes
           cat > app/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
