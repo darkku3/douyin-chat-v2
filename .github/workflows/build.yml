@@ -80,37 +80,51 @@ jobs:
               WebView webView;
               final Handler handler = new Handler(Looper.getMainLooper());
 
-              final Runnable checkLogin = new Runnable() {
-                  @Override
-                  public void run() {
-                      String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
-                      if (ck != null && (ck.contains("sessionid") || ck.contains("sid_guard"))) {
-                          String url = webView.getUrl();
-                          if (url == null || !url.contains("/messages")) {
-                              webView.loadUrl("https://www.douyin.com/messages");
-                          }
-                      } else {
-                          handler.postDelayed(this, 1500);
-                      }
-                  }
-              };
+              private static final String CLEAN_JS =
+                  "(function(){" +
+                  "var ds=document.querySelectorAll('[role=\"dialog\"],[class*=\"login-modal\"],[class*=\"loginModal\"]');" +
+                  "var hasLogin=false;" +
+                  "for(var i=0;i<ds.length;i++){" +
+                  "  var r=ds[i].getBoundingClientRect();" +
+                  "  if(r.width>120&&r.height>120){hasLogin=true;break;}" +
+                  "}" +
+                  "var s=document.getElementById('pure-chat-css');" +
+                  "if(!s){s=document.createElement('style');s.id='pure-chat-css';document.head.appendChild(s);}" +
+                  "var css='#douyin-right-container,main,article,[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"],[data-e2e=\"feed-active-video\"],video,nav,aside{display:none!important;visibility:hidden!important;}body{background:#161823!important;overflow:hidden!important;}';" +
+                  "if(hasLogin){css+='header{display:none!important;}';}" +
+                  "s.innerHTML=css;" +
+                  "if(!hasLogin){" +
+                  "  var els=document.querySelectorAll('button,div,span,a');" +
+                  "  for(var j=0;j<els.length;j++){" +
+                  "    var el=els[j];" +
+                  "    if(el.children.length<=1&&(el.innerText||'').trim()==='登录'){" +
+                  "      el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));" +
+                  "      el.click();break;" +
+                  "    }" +
+                  "  }" +
+                  "}" +
+                  "})();";
 
               boolean isLoggedIn() {
                   String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
                   return ck != null && (ck.contains("sessionid") || ck.contains("sid_guard"));
               }
 
-              void hideVideoKeepLogin() {
-                  String js =
-                      "(function(){" +
-                      "var s=document.createElement('style');" +
-                      "s.innerHTML='[data-e2e=\"feed\"],[data-e2e=\"scroll-list\"],[data-e2e=\"video-card\"],[data-e2e=\"feed-active-video\"],main,article{display:none!important;}body{background:#161823!important;overflow:hidden!important;}';" +
-                      "document.head.appendChild(s);" +
-                      "var btn=document.querySelector('[data-e2e=\"login-button\"]')||document.querySelector('button');" +
-                      "if(btn){btn.style.position='fixed';btn.style.top='40px';btn.style.right='20px';btn.style.zIndex='999999';btn.style.display='block';}" +
-                      "})();";
-                  webView.evaluateJavascript(js, null);
-              }
+              final Runnable cleanupTimer = new Runnable() {
+                  @Override
+                  public void run() {
+                      if (webView == null) return;
+                      if (isLoggedIn()) {
+                          String url = webView.getUrl();
+                          if (url == null || !url.contains("/messages")) {
+                              webView.loadUrl("https://www.douyin.com/messages");
+                          }
+                          return;
+                      }
+                      webView.evaluateJavascript(CLEAN_JS, null);
+                      handler.postDelayed(this, 300);
+                  }
+              };
 
               @SuppressLint("SetJavaScriptEnabled")
               @Override
@@ -142,11 +156,15 @@ jobs:
                       @Override
                       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                           String u = request.getUrl().toString().toLowerCase();
-                          if (u.contains("douyinvod.com") || u.contains(".mp4") ||
-                              u.contains("/aweme/v1/web/tab/feed") ||
-                              u.contains("/aweme/v1/web/aweme/post") ||
-                              u.contains("/aweme/v1/web/general/search")) {
+                          if (u.contains("douyinvod.com") || u.contains(".mp4") || u.contains(".m3u8")) {
                               return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream("".getBytes()));
+                          }
+                          if (u.contains("/aweme/v1/web/tab/feed") ||
+                              u.contains("/aweme/v1/web/aweme/post") ||
+                              u.contains("/aweme/v1/web/general/search") ||
+                              u.contains("/aweme/v1/web/hot/search")) {
+                              String emptyJson = "{\"status_code\":0,\"aweme_list\":[],\"data\":[],\"has_more\":0,\"cursor\":0}";
+                              return new WebResourceResponse("application/json", "utf-8", new ByteArrayInputStream(emptyJson.getBytes()));
                           }
                           return null;
                       }
@@ -156,7 +174,6 @@ jobs:
                           String url = request.getUrl().toString();
                           if (url.startsWith("http://") || url.startsWith("https://")) {
                               if (url.contains("/video/") || url.contains("/recommend") || url.contains("/discover")) {
-                                  view.loadUrl("https://www.douyin.com/messages");
                                   return true;
                               }
                               return false;
@@ -168,7 +185,6 @@ jobs:
                       public boolean shouldOverrideUrlLoading(WebView view, String url) {
                           if (url.startsWith("http://") || url.startsWith("https://")) {
                               if (url.contains("/video/") || url.contains("/recommend") || url.contains("/discover")) {
-                                  view.loadUrl("https://www.douyin.com/messages");
                                   return true;
                               }
                               return false;
@@ -177,38 +193,34 @@ jobs:
                       }
 
                       @Override
+                      public void onPageCommitVisible(WebView view, String url) {
+                          super.onPageCommitVisible(view, url);
+                          if (!isLoggedIn()) {
+                              view.evaluateJavascript(CLEAN_JS, null);
+                          }
+                      }
+
+                      @Override
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-
                           if (isLoggedIn()) {
                               if (url == null || !url.contains("/messages")) {
                                   view.loadUrl("https://www.douyin.com/messages");
-                                  return;
                               }
-                              String hideNav =
-                                  "(function(){" +
-                                  "var s=document.createElement('style');" +
-                                  "s.innerHTML='[data-e2e=\"feed\"],[data-e2e=\"video-card\"],video{display:none!important;}';" +
-                                  "document.head.appendChild(s);" +
-                                  "})();";
-                              view.evaluateJavascript(hideNav, null);
                           } else {
-                              // 未登录时如果被踢回首页，隐藏全部视频，只留登录入口
-                              if (url == null || !url.contains("/messages")) {
-                                  hideVideoKeepLogin();
-                              }
-                              handler.removeCallbacks(checkLogin);
-                              handler.postDelayed(checkLogin, 1500);
+                              view.evaluateJavascript(CLEAN_JS, null);
+                              handler.removeCallbacks(cleanupTimer);
+                              handler.postDelayed(cleanupTimer, 300);
                           }
                       }
                   });
 
-                  // 启动时如果已登录直接进纯聊天，否则去首页但立刻隐藏视频只留登录
                   if (isLoggedIn()) {
                       webView.loadUrl("https://www.douyin.com/messages");
                   } else {
                       webView.loadUrl("https://www.douyin.com/");
+                      handler.postDelayed(cleanupTimer, 300);
                   }
               }
 
@@ -231,7 +243,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
-                  handler.removeCallbacks(checkLogin);
+                  handler.removeCallbacks(cleanupTimer);
                   super.onDestroy();
               }
           }
