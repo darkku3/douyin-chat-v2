@@ -344,23 +344,52 @@ jobs:
               return out;
             }
 
+            function clickableContainer(el) {
+              var cur = el;
+              for (var d = 0; d < 3 && cur && cur !== document.body; d++) {
+                if (cur.tagName === 'BUTTON' || cur.tagName === 'A' || cur.getAttribute('role') === 'button') {
+                  return cur;
+                }
+                cur = cur.parentElement;
+              }
+              return el;
+            }
+
             function findMsgEntryCandidates() {
               var out = [];
-              for (var i = 0; i < CFG.msgEntrySelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.msgEntrySelectors[i]);
-                for (var j = 0; j < list.length; j++) out.push(list[j]);
-              }
               var els = document.querySelectorAll('button, div, span, a');
               for (var k = 0; k < els.length; k++) {
                 var e = els[k];
-                if (e.children.length <= 1 && vis(e)) {
-                  var t = (e.innerText || '').trim();
-                  if (t === '消息' || t === '私信') {
-                    var r = e.getBoundingClientRect();
-                    if (r.top < 200 && r.left > window.innerWidth * 0.3) out.push(e);
+                if (!vis(e)) continue;
+                var t = (e.innerText || '').trim();
+                if (t !== '消息' && t !== '私信') continue;
+                if (e.children.length > 2) continue;
+                var r = e.getBoundingClientRect();
+                if (r.top < 190 && r.left > window.innerWidth * 0.4) {
+                  var c = clickableContainer(e);
+                  if (out.indexOf(c) < 0) out.push(c);
+                  if (out.indexOf(e) < 0) out.push(e);
+                }
+              }
+              for (var i = 0; i < CFG.msgEntrySelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.msgEntrySelectors[i]);
+                for (var j = 0; j < list.length; j++) {
+                  var el = list[j];
+                  if (!vis(el)) continue;
+                  var txt = (el.innerText || '').trim();
+                  var aria = (el.getAttribute('aria-label') || el.getAttribute('title') || '');
+                  if (txt.indexOf('通知') >= 0 || txt.indexOf('投稿') >= 0 || txt.indexOf('更多') >= 0) continue;
+                  var er = el.getBoundingClientRect();
+                  if (er.top < 200 && er.left > window.innerWidth * 0.35) {
+                    if (out.indexOf(el) < 0) out.push(el);
                   }
                 }
               }
+              out.sort(function (a, b) {
+                var ar = a.getBoundingClientRect();
+                var br = b.getBoundingClientRect();
+                return (br.left - ar.left) || (ar.top - br.top);
+              });
               return out;
             }
 
@@ -372,7 +401,7 @@ jobs:
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
                   if (r.width >= 200 && r.width <= window.innerWidth &&
-                      r.height >= window.innerHeight * 0.4) return el;
+                      r.height >= window.innerHeight * 0.42) return el;
                 }
               }
               var cands = document.querySelectorAll('div, section, aside');
@@ -380,15 +409,24 @@ jobs:
                 var c = cands[k];
                 if (!vis(c)) continue;
                 var cr = c.getBoundingClientRect();
-                if (cr.width >= 200 && cr.width <= window.innerWidth &&
-                    cr.height >= window.innerHeight * 0.45 &&
-                    cr.right >= window.innerWidth - 100 && cr.left > 40) {
-                  var txt = c.innerText || '';
-                  if (txt.indexOf('消息') >= 0 &&
-                      (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 ||
-                       c.querySelector('[class*="conversation"],[class*="session"]'))) {
-                    return c;
+                if (cr.width < 200 || cr.width > window.innerWidth) continue;
+                if (cr.height < window.innerHeight * 0.42) continue;
+                if (cr.right < window.innerWidth - 140) continue;
+                var hasSearch = !!(c.querySelector && c.querySelector('input[placeholder*="搜索"], input[class*="search"]'));
+                var hasAvatarList = false;
+                if (c.querySelectorAll) {
+                  var imgs = c.querySelectorAll('img');
+                  var cnt = 0;
+                  for (var m = 0; m < imgs.length && m < 30; m++) {
+                    if (vis(imgs[m]) && imgs[m].getBoundingClientRect().width >= 20) cnt++;
                   }
+                  if (cnt >= 2) hasAvatarList = true;
+                }
+                var txt = c.innerText || '';
+                var hasMsgTitle = txt.indexOf('消息') >= 0;
+                if (hasSearch || hasAvatarList || (hasMsgTitle && txt.indexOf('精选') < 0)) {
+                  if (txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0) continue;
+                  return c;
                 }
               }
               return null;
@@ -409,8 +447,8 @@ jobs:
               var out = [];
               var scope = drawer || document.body;
               var dRect = scope.getBoundingClientRect();
-              var topLimit = dRect.top + 140;
-              var rightStart = window.innerWidth * 0.45;
+              var topLimit = dRect.top + 105;
+              var rightZone = Math.max(dRect.right - 180, window.innerWidth * 0.55);
 
               for (var i = 0; i < CFG.expandSelectors.length; i++) {
                 var list = scope.querySelectorAll(CFG.expandSelectors[i]);
@@ -418,7 +456,7 @@ jobs:
                   var el = list[j];
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.top <= topLimit) out.push(el);
+                  if (r.top <= topLimit && r.left >= rightZone - 40) out.push(el);
                 }
               }
 
@@ -426,61 +464,52 @@ jobs:
               for (var c = 0; c < CFG.closeSelectors.length; c++) {
                 var cl = scope.querySelectorAll(CFG.closeSelectors[c]);
                 for (var m = 0; m < cl.length; m++) {
-                  if (vis(cl[m]) && cl[m].getBoundingClientRect().top <= topLimit) closers.push(cl[m]);
+                  if (!vis(cl[m])) continue;
+                  var cr = cl[m].getBoundingClientRect();
+                  if (cr.top <= topLimit && cr.left >= rightZone - 40) closers.push(cl[m]);
                 }
               }
               var nodes = scope.querySelectorAll('button, span, div, svg');
-              for (var t = 0; t < nodes.length; t++) {
-                if (nodes[t].getBoundingClientRect && nodes[t].getBoundingClientRect().top <= topLimit && isCloseCandidate(nodes[t])) {
-                  closers.push(nodes[t]);
+              for (var t = 0; t < nodes.length && t < 500; t++) {
+                var nd = nodes[t];
+                if (!vis(nd)) continue;
+                var nr = nd.getBoundingClientRect();
+                if (nr.top <= topLimit && nr.left >= rightZone - 40 && isCloseCandidate(nd)) {
+                  if (closers.indexOf(nd) < 0) closers.push(nd);
                 }
               }
 
               for (var ci = 0; ci < closers.length; ci++) {
                 var closeEl = closers[ci];
                 var cRect = closeEl.getBoundingClientRect();
+                var prev = closeEl.previousElementSibling;
+                while (prev) {
+                  if (vis(prev) && prev.getBoundingClientRect().top <= topLimit + 20) {
+                    out.push(prev);
+                    var inner0 = prev.querySelector && prev.querySelector('button, [role="button"], svg');
+                    if (inner0 && vis(inner0)) out.push(inner0);
+                    break;
+                  }
+                  prev = prev.previousElementSibling;
+                }
                 var p = closeEl.parentElement;
                 for (var depth = 0; depth < 3 && p && p !== scope && p !== document.body; depth++) {
-                  var sibs = p.querySelectorAll('button, [role="button"], svg, [class*="icon"], div');
+                  var sibs = p.children;
                   for (var s = 0; s < sibs.length; s++) {
                     var sib = sibs[s];
                     if (sib === closeEl || closeEl.contains(sib) || sib.contains(closeEl)) continue;
                     if (!vis(sib)) continue;
                     if (isCloseCandidate(sib)) continue;
                     var sr = sib.getBoundingClientRect();
-                    if (sr.width < 10 || sr.width > 80 || sr.height < 10 || sr.height > 80) continue;
-                    if (sr.top > topLimit) continue;
-                    if (sr.left < cRect.left && sr.left > cRect.left - 120) {
+                    if (sr.width < 10 || sr.width > 85 || sr.height < 10 || sr.height > 85) continue;
+                    if (sr.top > topLimit + 20) continue;
+                    if (sr.left < cRect.left && sr.left > cRect.left - 140) {
                       out.push(sib);
+                      var inner1 = sib.querySelector && sib.querySelector('button, [role="button"], svg');
+                      if (inner1 && vis(inner1)) out.push(inner1);
                     }
                   }
                   p = p.parentElement;
-                }
-                var prev = closeEl.previousElementSibling;
-                while (prev) {
-                  if (vis(prev) && prev.getBoundingClientRect().top <= topLimit) {
-                    out.push(prev);
-                    var inner = prev.querySelector && prev.querySelector('button, [role="button"], svg');
-                    if (inner && vis(inner)) out.push(inner);
-                    break;
-                  }
-                  prev = prev.previousElementSibling;
-                }
-              }
-
-              var topNodes = scope.querySelectorAll('button, [role="button"], svg, [class*="icon"], div');
-              for (var n = 0; n < topNodes.length && n < 400; n++) {
-                var tn = topNodes[n];
-                if (!vis(tn)) continue;
-                var tr = tn.getBoundingClientRect();
-                if (tr.top > topLimit) continue;
-                if (tr.left < rightStart) continue;
-                if (isCloseCandidate(tn)) continue;
-                if (tr.width < 10 || tr.width > 70 || tr.height < 10 || tr.height > 70) continue;
-                var cls = String(tn.className || '');
-                var aria = (tn.getAttribute && (tn.getAttribute('aria-label') || tn.getAttribute('title'))) || '';
-                if (/expand|full|popout|maximize|open|新窗|展开|放大|全屏/i.test(cls + ' ' + aria)) {
-                  out.push(tn);
                 }
               }
 
@@ -718,13 +747,16 @@ jobs:
                 if (r.width < 4 || r.height < 4) continue;
                 var cx = r.left + r.width / 2;
                 var cy = r.top + r.height / 2;
-                if (cx < 1 || cy < 1 || cx > window.innerWidth - 1 || cy > window.innerHeight - 1) {
+                if (cx < 2 || cy < 2 || cx > window.innerWidth - 2 || cy > window.innerHeight - 2) {
                   cx = Math.max(4, Math.min(window.innerWidth - 4, cx));
                   cy = Math.max(4, Math.min(window.innerHeight - 4, cy));
                 }
                 var hit = document.elementFromPoint(cx, cy);
                 if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
-                  continue;
+                  var p = el.parentElement;
+                  var sameParent = false;
+                  if (p && p.contains(hit)) sameParent = true;
+                  if (!sameParent) continue;
                 }
                 return {
                   ok: true,
@@ -901,6 +933,7 @@ jobs:
           import android.util.Log;
           import android.util.TypedValue;
           import android.view.Gravity;
+          import android.view.InputDevice;
           import android.view.MotionEvent;
           import android.view.View;
           import android.view.ViewGroup;
@@ -1329,6 +1362,7 @@ jobs:
                   wv.requestFocus();
                   final long downTime = SystemClock.uptimeMillis();
                   MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                  down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                   wv.dispatchTouchEvent(down);
                   down.recycle();
                   ui.postDelayed(new Runnable() {
@@ -1336,6 +1370,7 @@ jobs:
                       public void run() {
                           long upTime = SystemClock.uptimeMillis();
                           MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0);
+                          up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                           wv.dispatchTouchEvent(up);
                           up.recycle();
                           ui.postDelayed(new Runnable() {
@@ -1343,9 +1378,9 @@ jobs:
                               public void run() {
                                   tapInProgress = false;
                               }
-                          }, 320);
+                          }, 350);
                       }
-                  }, 55);
+                  }, 85);
               }
 
               private String unquoteJs(String raw) {
@@ -1467,7 +1502,7 @@ jobs:
                           enterChatSilently();
                           return;
                       }
-                      if (hasLogin && now - lastTapMs > 1300) {
+                      if (hasLogin && now - lastTapMs > 1100) {
                           findAndTap(wv, "login_entry");
                       }
                       if (now - loginStartMs > 20000) {
@@ -1514,8 +1549,8 @@ jobs:
                           return;
                       }
 
-                      if (now - enterStartMs > 32000) {
-                          if (enterReloadCount < 3 && popupBox.getVisibility() != View.VISIBLE) {
+                      if (now - enterStartMs > 28000) {
+                          if (enterReloadCount < 2 && popupBox.getVisibility() != View.VISIBLE) {
                               enterReloadCount++;
                               enterStartMs = now;
                               lastReloadInEnterMs = now;
@@ -1532,11 +1567,11 @@ jobs:
                       }
 
                       if (hasDrawer) {
-                          if (now - lastTapMs > 900) {
+                          if (now - lastTapMs > 850) {
                               findAndTap(wv, "drawer_expand");
                           }
                       } else {
-                          if (now - lastTapMs > 1200) {
+                          if (now - lastTapMs > 1050) {
                               findAndTap(wv, "msg_entry");
                           }
                           if (popupBox.getVisibility() != View.VISIBLE &&
