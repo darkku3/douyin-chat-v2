@@ -1293,6 +1293,7 @@ jobs:
 
               private ImageView avatarImg;
               private TextView actionBtn;
+              private TextView logoutBtn;
               private TextView hud;
 
               private int state = ST_CHECKING_LOGIN;
@@ -1502,9 +1503,15 @@ jobs:
 
                   if (state == ST_CHECKING_LOGIN) {
                       actionBtn.setVisibility(View.INVISIBLE);
+                      if (logoutBtn != null) logoutBtn.setVisibility(View.GONE);
                   } else if (state == ST_UNLOGGED) {
                       actionBtn.setVisibility(View.VISIBLE);
                       actionBtn.setText(loggedIn ? "进入私信" : "登录");
+                      if (logoutBtn != null) {
+                          logoutBtn.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+                      }
+                  } else if (logoutBtn != null) {
+                      logoutBtn.setVisibility(View.GONE);
                   }
 
                   webView.setVisibility(View.VISIBLE);
@@ -2436,6 +2443,19 @@ jobs:
                   btnLp.topMargin = dp(28);
                   center.addView(actionBtn, btnLp);
 
+                  logoutBtn = new TextView(this);
+                  logoutBtn.setText("退出登录");
+                  logoutBtn.setTextColor(Color.parseColor("#9CA3AF"));
+                  logoutBtn.setTextSize(14);
+                  logoutBtn.setGravity(Gravity.CENTER);
+                  logoutBtn.setPadding(dp(16), dp(8), dp(16), dp(8));
+                  logoutBtn.setBackground(roundBg(Color.parseColor("#252632"), 18));
+                  logoutBtn.setClickable(true);
+                  logoutBtn.setVisibility(View.GONE);
+                  LinearLayout.LayoutParams logoutLp = new LinearLayout.LayoutParams(dp(132), dp(40));
+                  logoutLp.topMargin = dp(16);
+                  center.addView(logoutBtn, logoutLp);
+
                   shellOverlay.addView(center, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                   root.addView(shellOverlay, new FrameLayout.LayoutParams(
@@ -2496,6 +2516,24 @@ jobs:
                           } else {
                               startLoginFlow();
                           }
+                      }
+                  });
+
+                  logoutBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          if (!loggedIn) return;
+                          AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert);
+                          b.setTitle("退出登录");
+                          b.setMessage("将清除当前账号登录态，回到最初的登录界面。确定退出？");
+                          b.setPositiveButton("退出登录", new DialogInterface.OnClickListener() {
+                              @Override
+                              public void onClick(DialogInterface d, int w) {
+                                  logoutAndReset();
+                              }
+                          });
+                          b.setNegativeButton("取消", null);
+                          b.show();
                       }
                   });
 
