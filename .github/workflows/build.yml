@@ -76,14 +76,11 @@ jobs:
 
           cat > app/assets/inject.js << 'EOF'
           (function () {
-            if (window.__dyCleanBooted) {
-              if (window.__dyApplyNow) window.__dyApplyNow();
-              return;
-            }
+            if (window.__dyCleanBooted) return;
             window.__dyCleanBooted = true;
 
             var CFG = {
-              loginBtns: [
+              loginSelectors: [
                 '[data-e2e="login-button"]',
                 '[data-e2e="loginButton"]',
                 'button[class*="login"]',
@@ -100,7 +97,7 @@ jobs:
                 '[class*="semi-modal"]',
                 '[class*="auxo-modal"]'
               ],
-              msgEntries: [
+              msgEntrySelectors: [
                 '[data-e2e="message"]',
                 '[data-e2e="message-button"]',
                 '[aria-label*="消息"]',
@@ -110,7 +107,7 @@ jobs:
                 '[class*="message-btn"]',
                 '[class*="MessageButton"]'
               ],
-              drawers: [
+              drawerSelectors: [
                 '[data-e2e="message-drawer"]',
                 '[class*="message-drawer"]',
                 '[class*="MessageDrawer"]',
@@ -124,7 +121,7 @@ jobs:
                 '[class*="message-container"]',
                 '[class*="MessageContainer"]'
               ],
-              expandBtns: [
+              expandSelectors: [
                 '[aria-label*="展开"]',
                 '[aria-label*="全屏"]',
                 '[aria-label*="放大"]',
@@ -147,7 +144,7 @@ jobs:
                 '[class*="open-in-new"]',
                 '[class*="openInNew"]'
               ],
-              closeBtns: [
+              closeSelectors: [
                 '[aria-label*="关闭"]',
                 '[aria-label*="close"]',
                 '[title*="关闭"]',
@@ -158,68 +155,88 @@ jobs:
                 '[class*="CloseButton"]',
                 '[class*="close-icon"]'
               ],
-              chatInputs: [
+              chatInputSelectors: [
                 'textarea',
                 '[contenteditable="true"]',
                 'input[placeholder*="发送"]',
                 'input[placeholder*="消息"]'
               ],
-              avatarImgs: [
+              conversationSelectors: [
+                'input[placeholder*="搜索"]',
+                '[class*="conversation"]',
+                '[class*="Conversation"]',
+                '[class*="session"]',
+                '[class*="Session"]',
+                '[class*="chat-list"]',
+                '[class*="ChatList"]',
+                '[class*="contact"]',
+                '[class*="Contact"]'
+              ],
+              avatarSelectors: [
                 '[data-e2e="user-avatar"] img',
+                '[class*="user-avatar"] img',
                 '[class*="avatar"] img',
-                'img[src*="aweme-avatar"]',
-                'img[src*="douyinpic"]'
+                'img[src*="aweme-avatar"]'
               ]
             };
 
-            var mode = 'login';
+            var mode = 'idle';
             var lockedRoot = null;
-            var lastClickTs = 0;
-            var lastReportTs = 0;
-            var lastAvatarSent = '';
-            var timer = null;
-            var guardInstalled = false;
-            var sawLoggedOut = false;
-            var pageStartedTs = Date.now();
+            var hiddenNodes = [];
+            var filledNodes = [];
 
             function log(m) {
               try { if (window.DyBridge && window.DyBridge.onLog) window.DyBridge.onLog(String(m)); } catch (e) {}
             }
 
-            function reportFlow(st) {
-              try { if (window.DyBridge && window.DyBridge.onFlowState) window.DyBridge.onFlowState(st); } catch (e) {}
-            }
-
-            function report404() {
-              var now = Date.now();
-              if (now - lastReportTs < 2500) return;
-              lastReportTs = now;
-              try { if (window.DyBridge && window.DyBridge.onPage404) window.DyBridge.onPage404(); } catch (e) {}
-            }
-
-            function reportDual(avatar) {
-              try { if (window.DyBridge && window.DyBridge.onDualChatReady) window.DyBridge.onDualChatReady(avatar || ''); } catch (e) {}
-            }
-
-            function reportLost() {
-              var now = Date.now();
-              if (now - lastReportTs < 1500) return;
-              lastReportTs = now;
-              try { if (window.DyBridge && window.DyBridge.onChatLost) window.DyBridge.onChatLost(); } catch (e) {}
-            }
-
-            function reportAvatar(url) {
-              if (!url || url.indexOf('http') !== 0 || url === lastAvatarSent) return;
-              lastAvatarSent = url;
-              try { if (window.DyBridge && window.DyBridge.onAvatarUrl) window.DyBridge.onAvatarUrl(url); } catch (e) {}
-            }
-
             function vis(el) {
               if (!el) return false;
               var r = el.getBoundingClientRect();
-              if (r.width < 6 || r.height < 6) return false;
+              if (r.width < 4 || r.height < 4) return false;
               var cs = getComputedStyle(el);
-              return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05;
+              return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.04;
+            }
+
+            function styleOnce() {
+              if (!document.documentElement) return;
+              if (document.getElementById('dy-clean-style')) return;
+              var head = document.head || document.documentElement;
+              var st = document.createElement('style');
+              st.id = 'dy-clean-style';
+              st.textContent = [
+                'html.dy-login-mode [data-e2e="feed"],',
+                'html.dy-login-mode [data-e2e="scroll-list"],',
+                'html.dy-login-mode [data-e2e="feed-active-video"],',
+                'html.dy-login-mode #douyin-left-container,',
+                'html.dy-login-mode [data-e2e="nav"] {',
+                '  visibility: hidden !important;',
+                '  pointer-events: none !important;',
+                '}',
+                'html, body { background: #161823 !important; }',
+                'html.dy-locked, body.dy-locked { overflow: hidden !important; }',
+                '.dy-dual-root {',
+                '  position: fixed !important;',
+                '  top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;',
+                '  width: 100vw !important; max-width: 100vw !important;',
+                '  height: 100vh !important; height: 100dvh !important; max-height: 100dvh !important;',
+                '  margin: 0 !important; padding: 0 !important;',
+                '  transform: none !important; filter: none !important; perspective: none !important;',
+                '  z-index: 1000 !important;',
+                '  background: #161823 !important;',
+                '  box-sizing: border-box !important;',
+                '  overflow: hidden !important;',
+                '}',
+                'html.dy-video-active .dy-dual-root { z-index: 10 !important; }',
+                '.dy-dual-fill {',
+                '  width: 100% !important; max-width: 100vw !important; min-width: 0 !important;',
+                '  flex: 1 1 auto !important; box-sizing: border-box !important;',
+                '}',
+                '.dy-under-hide {',
+                '  visibility: hidden !important;',
+                '  pointer-events: none !important;',
+                '}'
+              ].join('\n');
+              head.appendChild(st);
             }
 
             function is404() {
@@ -229,7 +246,7 @@ jobs:
                      (t.indexOf('回首页看看') >= 0 && t.indexOf('404') >= 0);
             }
 
-            function isVerify() {
+            function isVerifying() {
               var href = (location.href || '').toLowerCase();
               if (/(verify|captcha|challenge|face|identity|security|second|risk|passport|sso)/i.test(href)) return true;
               var t = (document.body && document.body.innerText) || '';
@@ -264,14 +281,12 @@ jobs:
               for (var i = 0; i < CFG.loginDialogs.length; i++) {
                 var list = document.querySelectorAll(CFG.loginDialogs[i]);
                 for (var j = 0; j < list.length; j++) {
-                  if (vis(list[j])) {
-                    var r = list[j].getBoundingClientRect();
-                    if (r.width > 150 && r.height > 110) {
-                      var cls = String(list[j].className || '');
-                      var txt = list[j].innerText || '';
-                      if (/login|account/i.test(cls) || txt.indexOf('登录') >= 0) return true;
-                    }
-                  }
+                  if (!vis(list[j])) continue;
+                  var r = list[j].getBoundingClientRect();
+                  if (r.width < 140 || r.height < 100) continue;
+                  var txt = list[j].innerText || '';
+                  var cls = String(list[j].className || '');
+                  if (/login|account/i.test(cls) || txt.indexOf('登录') >= 0) return true;
                 }
               }
               return false;
@@ -283,53 +298,39 @@ jobs:
                 var v = vids[i];
                 if (!vis(v)) continue;
                 var r = v.getBoundingClientRect();
-                if (r.width >= 120 && r.height >= 100) {
+                if (r.width >= 100 && r.height >= 90) {
                   if (v.closest && v.closest('[data-e2e="feed"],[data-e2e="scroll-list"]')) continue;
                   return true;
                 }
               }
-              var boxes = document.querySelectorAll(
+              var mods = document.querySelectorAll(
                 '[role="dialog"] video, [class*="video-player"], [class*="VideoPlayer"], ' +
                 '[class*="player-modal"], [class*="PlayerModal"], [class*="video-modal"], [class*="VideoModal"]'
               );
-              for (var j = 0; j < boxes.length; j++) {
-                if (vis(boxes[j])) return true;
+              for (var j = 0; j < mods.length; j++) {
+                if (vis(mods[j])) return true;
               }
               return false;
             }
 
             function findAvatarUrl() {
-              for (var i = 0; i < CFG.avatarImgs.length; i++) {
-                var list = document.querySelectorAll(CFG.avatarImgs[i]);
+              for (var i = 0; i < CFG.avatarSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.avatarSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var src = list[j].getAttribute('src') || list[j].src || '';
-                  if (src && src.indexOf('http') === 0 && src.indexOf('data:') !== 0) {
-                    if (vis(list[j]) || list[j].getBoundingClientRect().width > 10) return src;
+                  if (src && src.indexOf('http') === 0) {
+                    if (vis(list[j]) || list[j].getBoundingClientRect().width > 8) return src;
                   }
                 }
-              }
-              var av = document.querySelector('[data-e2e="user-avatar"], [class*="user-avatar"]');
-              if (av) {
-                var img = av.querySelector('img');
-                if (img && img.src && img.src.indexOf('http') === 0) return img.src;
               }
               return '';
             }
 
-            function hasAvatarDom() {
-              var av = document.querySelectorAll('[data-e2e="user-avatar"],[class*="user-avatar"],[class*="avatar"]');
-              for (var i = 0; i < av.length; i++) {
-                if (vis(av[i]) && av[i].getBoundingClientRect().width > 14) return true;
-              }
-              return false;
-            }
-
-            function findLoginBtn() {
-              for (var i = 0; i < CFG.loginBtns.length; i++) {
-                var list = document.querySelectorAll(CFG.loginBtns[i]);
-                for (var j = 0; j < list.length; j++) {
-                  if (vis(list[j])) return list[j];
-                }
+            function findLoginEntryCandidates() {
+              var out = [];
+              for (var i = 0; i < CFG.loginSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.loginSelectors[i]);
+                for (var j = 0; j < list.length; j++) out.push(list[j]);
               }
               var els = document.querySelectorAll('button, div, span, a');
               for (var k = 0; k < els.length; k++) {
@@ -338,19 +339,18 @@ jobs:
                   var t = (e.innerText || '').trim();
                   if (t === '登录' || t === '立即登录') {
                     var r = e.getBoundingClientRect();
-                    if (r.top < 180) return e;
+                    if (r.top < 180) out.push(e);
                   }
                 }
               }
-              return null;
+              return out;
             }
 
-            function findMsgEntry() {
-              for (var i = 0; i < CFG.msgEntries.length; i++) {
-                var list = document.querySelectorAll(CFG.msgEntries[i]);
-                for (var j = 0; j < list.length; j++) {
-                  if (vis(list[j])) return list[j];
-                }
+            function findMsgEntryCandidates() {
+              var out = [];
+              for (var i = 0; i < CFG.msgEntrySelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.msgEntrySelectors[i]);
+                for (var j = 0; j < list.length; j++) out.push(list[j]);
               }
               var els = document.querySelectorAll('button, div, span, a');
               for (var k = 0; k < els.length; k++) {
@@ -359,24 +359,22 @@ jobs:
                   var t = (e.innerText || '').trim();
                   if (t === '消息' || t === '私信') {
                     var r = e.getBoundingClientRect();
-                    if (r.top < 180 && r.left > window.innerWidth * 0.35) return e;
+                    if (r.top < 180 && r.left > window.innerWidth * 0.35) out.push(e);
                   }
                 }
               }
-              return null;
+              return out;
             }
 
             function findDrawer() {
-              for (var i = 0; i < CFG.drawers.length; i++) {
-                var list = document.querySelectorAll(CFG.drawers[i]);
+              for (var i = 0; i < CFG.drawerSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.drawerSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.width >= 220 && r.width <= window.innerWidth * 0.85 &&
-                      r.height >= window.innerHeight * 0.45 && r.right >= window.innerWidth - 90) {
-                    return el;
-                  }
+                  if (r.width >= 220 && r.width <= window.innerWidth * 0.96 &&
+                      r.height >= window.innerHeight * 0.45) return el;
                 }
               }
               var cands = document.querySelectorAll('div, section, aside');
@@ -384,9 +382,9 @@ jobs:
                 var c = cands[k];
                 if (!vis(c)) continue;
                 var cr = c.getBoundingClientRect();
-                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.85 &&
+                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.96 &&
                     cr.height >= window.innerHeight * 0.5 &&
-                    cr.right >= window.innerWidth - 90 && cr.left > 80) {
+                    cr.right >= window.innerWidth - 90 && cr.left > 60) {
                   var txt = c.innerText || '';
                   if (txt.indexOf('消息') >= 0 &&
                       (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 ||
@@ -398,19 +396,21 @@ jobs:
               return null;
             }
 
-            function findExpandBtn(drawer) {
-              if (!drawer) return null;
+            function findExpandCandidates(drawer) {
+              var out = [];
+              if (!drawer) return out;
               var dRect = drawer.getBoundingClientRect();
-              var topLimit = dRect.top + 110;
-              for (var i = 0; i < CFG.expandBtns.length; i++) {
-                var list = drawer.querySelectorAll(CFG.expandBtns[i]);
+              var topLimit = dRect.top + 115;
+
+              for (var i = 0; i < CFG.expandSelectors.length; i++) {
+                var list = drawer.querySelectorAll(CFG.expandSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
-                  if (vis(list[j]) && list[j].getBoundingClientRect().top <= topLimit) return list[j];
+                  if (vis(list[j]) && list[j].getBoundingClientRect().top <= topLimit) out.push(list[j]);
                 }
               }
               var closeBtn = null;
-              for (var c = 0; c < CFG.closeBtns.length; c++) {
-                var cl = drawer.querySelectorAll(CFG.closeBtns[c]);
+              for (var c = 0; c < CFG.closeSelectors.length; c++) {
+                var cl = drawer.querySelectorAll(CFG.closeSelectors[c]);
                 for (var m = 0; m < cl.length; m++) {
                   if (vis(cl[m]) && cl[m].getBoundingClientRect().top <= topLimit) {
                     closeBtn = cl[m];
@@ -435,9 +435,15 @@ jobs:
                 while (prev) {
                   if (vis(prev)) {
                     var pr = prev.getBoundingClientRect();
-                    if (pr.width >= 12 && pr.width <= 64 && pr.height >= 12 && pr.height <= 64) return prev;
+                    if (pr.width >= 10 && pr.width <= 70 && pr.height >= 10 && pr.height <= 70) {
+                      out.push(prev);
+                      break;
+                    }
                     var ib = prev.querySelector('button, [role="button"], svg');
-                    if (ib && vis(ib)) return ib;
+                    if (ib && vis(ib)) {
+                      out.push(ib);
+                      break;
+                    }
                   }
                   prev = prev.previousElementSibling;
                 }
@@ -445,7 +451,10 @@ jobs:
                 if (p2) {
                   var kids = p2.children;
                   for (var k = 0; k < kids.length; k++) {
-                    if (kids[k] === closeBtn && k > 0 && vis(kids[k - 1])) return kids[k - 1];
+                    if (kids[k] === closeBtn && k > 0 && vis(kids[k - 1])) {
+                      out.push(kids[k - 1]);
+                      break;
+                    }
                   }
                 }
               }
@@ -454,14 +463,14 @@ jobs:
                 var btns = head.querySelectorAll('button,[role="button"],svg,[class*="icon"]');
                 var visB = [];
                 for (var b = 0; b < btns.length; b++) if (vis(btns[b])) visB.push(btns[b]);
-                if (visB.length >= 2) return visB[visB.length - 2];
+                if (visB.length >= 2) out.push(visB[visB.length - 2]);
               }
-              return null;
+              return out;
             }
 
             function findChatInput() {
-              for (var i = 0; i < CFG.chatInputs.length; i++) {
-                var list = document.querySelectorAll(CFG.chatInputs[i]);
+              for (var i = 0; i < CFG.chatInputSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.chatInputSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
                   if (!vis(el)) continue;
@@ -484,374 +493,370 @@ jobs:
               return null;
             }
 
+            function hasConversationList(el) {
+              for (var i = 0; i < CFG.conversationSelectors.length; i++) {
+                try {
+                  if (el.querySelector && el.querySelector(CFG.conversationSelectors[i])) return true;
+                } catch (e) {}
+              }
+              var txt = el.innerText || '';
+              if (txt.indexOf('消息') >= 0 && (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0)) return true;
+              return false;
+            }
+
             function containsHomeNav(el) {
               if (!el || !el.querySelectorAll) return false;
               var labels = ['精选', '推荐', '小游戏'];
               var found = 0;
-              var spans = el.querySelectorAll('span, div, a');
-              for (var i = 0; i < spans.length && i < 400; i++) {
-                var s = spans[i];
-                if (s.children.length !== 0) continue;
-                var t = (s.innerText || '').trim();
-                if (labels.indexOf(t) >= 0 && vis(s)) {
-                  var r = s.getBoundingClientRect();
+              var nodes = el.querySelectorAll('span, div, a');
+              for (var i = 0; i < nodes.length && i < 400; i++) {
+                var n = nodes[i];
+                if (n.children.length !== 0 || !vis(n)) continue;
+                var t = (n.innerText || '').trim();
+                if (labels.indexOf(t) >= 0) {
+                  var r = n.getBoundingClientRect();
                   if (r.left < 180 && r.width < 180) found++;
                 }
               }
               return found >= 2;
             }
 
-            function findDualRoot() {
-              var inp = findChatInput();
-              if (!inp) return null;
-              var best = null;
-              var cur = inp;
-              while (cur && cur !== document.body) {
-                var r = cur.getBoundingClientRect();
-                var txt = cur.innerText || '';
-                var home = containsHomeNav(cur);
-                var feed = cur.querySelector && cur.querySelector('[data-e2e="feed"]');
-                var feedVis = false;
-                if (feed && vis(feed)) feedVis = true;
-                if (!home && !feedVis && r.width >= Math.min(280, window.innerWidth * 0.55) && r.height >= window.innerHeight * 0.45) {
-                  var hasList = !!(cur.querySelector && cur.querySelector(
-                    'input[placeholder*="搜索"], [class*="conversation"], [class*="session"], ' +
-                    '[class*="chat-list"], [class*="contact"], [class*="message-list"]'
-                  ));
-                  var hasMsgTitle = txt.indexOf('消息') >= 0;
-                  if (hasList || hasMsgTitle) best = cur;
-                }
-                cur = cur.parentElement;
+            function hasVisibleFeedInside(el) {
+              if (!el || !el.querySelectorAll) return false;
+              var feeds = el.querySelectorAll('[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"]');
+              for (var i = 0; i < feeds.length; i++) {
+                var f = feeds[i];
+                if (!vis(f)) continue;
+                if (f.classList && f.classList.contains('dy-under-hide')) continue;
+                var r = f.getBoundingClientRect();
+                if (r.width > 100 && r.height > 100) return true;
               }
-              if (best) return best;
-              for (var i = 0; i < CFG.drawers.length; i++) {
-                var list = document.querySelectorAll(CFG.drawers[i]);
+              return false;
+            }
+
+            function findDualRoot() {
+              for (var i = 0; i < CFG.drawerSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.drawerSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
                   if (!vis(el)) continue;
-                  var er = el.getBoundingClientRect();
-                  if (er.width >= window.innerWidth * 0.7 && er.height >= window.innerHeight * 0.5 &&
-                      (el.querySelector('textarea,[contenteditable="true"]') || (el.innerText || '').indexOf('发送') >= 0)) {
+                  var r = el.getBoundingClientRect();
+                  if (r.width >= Math.min(260, window.innerWidth * 0.5) &&
+                      r.height >= window.innerHeight * 0.45 &&
+                      !containsHomeNav(el) &&
+                      !hasVisibleFeedInside(el) &&
+                      (hasConversationList(el) || el.querySelector('textarea,[contenteditable="true"]'))) {
                     return el;
                   }
+                }
+              }
+
+              var inp = findChatInput();
+              var start = inp;
+              if (!start) {
+                var search = document.querySelector('input[placeholder*="搜索"]');
+                if (search && vis(search)) start = search;
+              }
+              if (start) {
+                var cur = start;
+                while (cur && cur !== document.body) {
+                  var cr = cur.getBoundingClientRect();
+                  if (cr.width >= Math.min(260, window.innerWidth * 0.5) &&
+                      cr.height >= window.innerHeight * 0.45 &&
+                      !containsHomeNav(cur) &&
+                      !hasVisibleFeedInside(cur) &&
+                      (hasConversationList(cur) || cur.querySelector('textarea,[contenteditable="true"]'))) {
+                    return cur;
+                  }
+                  cur = cur.parentElement;
                 }
               }
               return null;
             }
 
-            function ensureStyle() {
-              if (!document.documentElement) return;
-              var head = document.head || document.documentElement;
-              var st = document.getElementById('dy-clean-style');
-              if (!st) {
-                st = document.createElement('style');
-                st.id = 'dy-clean-style';
-                head.appendChild(st);
+            function findChatBackCandidates() {
+              var out = [];
+              var root = lockedRoot || findDualRoot();
+              if (!root) return out;
+              var sel = 'button[aria-label*="返回"], [aria-label*="返回"], [data-e2e*="back"], [class*="back-btn"], [class*="backBtn"], [class*="header-back"]';
+              var list = root.querySelectorAll(sel);
+              for (var i = 0; i < list.length; i++) {
+                if (!vis(list[i])) continue;
+                var r = list[i].getBoundingClientRect();
+                if (r.left > window.innerWidth * 0.22 && r.top < 160) out.push(list[i]);
               }
-              var css = [
-                'html.dy-locked, body.dy-locked { overflow: hidden !important; background: #161823 !important; }',
-                '.dy-dual-root {',
-                '  position: fixed !important;',
-                '  top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;',
-                '  width: 100vw !important; max-width: 100vw !important;',
-                '  height: 100vh !important; height: 100dvh !important; max-height: 100dvh !important;',
-                '  margin: 0 !important; padding: 0 !important;',
-                '  transform: none !important;',
-                '  z-index: 2147483000 !important;',
-                '  background: #161823 !important;',
-                '  box-sizing: border-box !important;',
-                '  overflow: hidden !important;',
-                '}',
-                '.dy-under-hide {',
-                '  visibility: hidden !important;',
-                '  pointer-events: none !important;',
-                '}'
-              ].join('\n');
-              if (st.textContent !== css) st.textContent = css;
-            }
-
-            function clickEl(el) {
-              if (!el) return;
-              try {
-                var r = el.getBoundingClientRect();
-                var cx = r.left + r.width / 2;
-                var cy = r.top + r.height / 2;
-                var opt = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, view: window };
-                if (typeof PointerEvent !== 'undefined') el.dispatchEvent(new PointerEvent('pointerdown', opt));
-                el.dispatchEvent(new MouseEvent('mousedown', opt));
-                if (typeof PointerEvent !== 'undefined') el.dispatchEvent(new PointerEvent('pointerup', opt));
-                el.dispatchEvent(new MouseEvent('mouseup', opt));
-                el.dispatchEvent(new MouseEvent('click', opt));
-              } catch (e) {}
-              try { el.click(); } catch (e) {}
+              var els = root.querySelectorAll('button, div[role="button"], span, a');
+              for (var k = 0; k < els.length; k++) {
+                var e = els[k];
+                if (!vis(e)) continue;
+                var t = (e.innerText || '').trim();
+                var er = e.getBoundingClientRect();
+                if ((t === '<' || t === '‹' || t === '←') && er.left > window.innerWidth * 0.22 && er.top < 160) {
+                  out.push(e);
+                }
+              }
+              return out;
             }
 
             function unlockDom() {
               if (lockedRoot) {
                 lockedRoot.classList.remove('dy-dual-root');
+                lockedRoot = null;
               }
-              var old = document.querySelectorAll('.dy-dual-root');
-              for (var i = 0; i < old.length; i++) old[i].classList.remove('dy-dual-root');
-              var under = document.querySelectorAll('.dy-under-hide');
-              for (var j = 0; j < under.length; j++) under[j].classList.remove('dy-under-hide');
-              if (document.documentElement) document.documentElement.classList.remove('dy-locked');
+              var olds = document.querySelectorAll('.dy-dual-root');
+              for (var i = 0; i < olds.length; i++) olds[i].classList.remove('dy-dual-root');
+              for (var j = 0; j < filledNodes.length; j++) {
+                if (filledNodes[j]) filledNodes[j].classList.remove('dy-dual-fill');
+              }
+              filledNodes = [];
+              for (var k = 0; k < hiddenNodes.length; k++) {
+                if (hiddenNodes[k]) hiddenNodes[k].classList.remove('dy-under-hide');
+              }
+              hiddenNodes = [];
+              if (document.documentElement) {
+                document.documentElement.classList.remove('dy-locked');
+                document.documentElement.classList.remove('dy-video-active');
+              }
               if (document.body) document.body.classList.remove('dy-locked');
-              lockedRoot = null;
             }
 
-            function applyLock(root) {
-              ensureStyle();
-              if (lockedRoot && lockedRoot !== root) lockedRoot.classList.remove('dy-dual-root');
+            function applyLock() {
+              styleOnce();
+              var root = findDualRoot();
+              if (!root) return false;
+
+              if (lockedRoot && lockedRoot !== root) {
+                lockedRoot.classList.remove('dy-dual-root');
+              }
               lockedRoot = root;
-              root.classList.add('dy-dual-root');
+              if (!root.classList.contains('dy-dual-root')) {
+                root.classList.add('dy-dual-root');
+              }
               if (document.documentElement) document.documentElement.classList.add('dy-locked');
               if (document.body) document.body.classList.add('dy-locked');
 
-              var feedNodes = document.querySelectorAll('[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"],#douyin-left-container,[data-e2e="nav"]');
-              for (var i = 0; i < feedNodes.length; i++) {
-                var el = feedNodes[i];
-                if (el === root || el.contains(root) || root.contains(el)) continue;
-                if (el.querySelector && el.querySelector('[role="dialog"], video, iframe')) continue;
-                el.classList.add('dy-under-hide');
-              }
-              var av = findAvatarUrl();
-              if (av) reportAvatar(av);
-            }
-
-            function installGuard() {
-              if (guardInstalled) return;
-              guardInstalled = true;
-              document.addEventListener('click', function (e) {
-                if (!lockedRoot || (mode !== 'enter_chat' && mode !== 'locked_chat')) return;
-                var t = e.target;
-                if (!t) return;
-                if (t.closest && t.closest('[role="dialog"],[class*="video"],[class*="player"],[class*="modal"]')) return;
-                var r = t.getBoundingClientRect ? t.getBoundingClientRect() : { top: 999 };
-                if (r.top > 130) return;
-                var aria = (t.getAttribute && (t.getAttribute('aria-label') || t.getAttribute('title'))) || '';
-                var txt = (t.innerText || '').trim();
-                var cls = String(t.className || '');
-                var isClose = aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0 ||
-                              txt === '×' || txt === '✕' || txt === 'X' ||
-                              /close-btn|closeBtn|drawer-close|CloseButton/i.test(cls);
-                if (isClose) {
-                  e.preventDefault();
-                  e.stopPropagation();
+              for (var f = 0; f < filledNodes.length; f++) {
+                if (filledNodes[f] && !root.contains(filledNodes[f])) {
+                  filledNodes[f].classList.remove('dy-dual-fill');
                 }
-              }, true);
-            }
-
-            function doLoginMode() {
-              if (is404()) { report404(); return; }
-              if (isVerify()) { reportFlow('verifying'); return; }
-              if (isLoginModal()) { reportFlow('login_popup'); return; }
-              reportFlow('idle');
-
-              var av = findAvatarUrl();
-              if (av) reportAvatar(av);
-
-              var btn = findLoginBtn();
-              if (!btn && (av || hasAvatarDom()) && pageStartedTs > 0 && Date.now() - pageStartedTs > 1500) {
-                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(true, 'dom'); } catch (e) {}
-                return;
               }
-              var now = Date.now();
-              if (btn && now - lastClickTs > 1500) {
-                lastClickTs = now;
-                clickEl(btn);
-              }
-            }
-
-            function doExtractAvatarMode() {
-              var av = findAvatarUrl();
-              if (av) {
-                reportAvatar(av);
-                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(true, 'dom'); } catch (e) {}
-                return;
-              }
-              if (isVerify() || isLoginModal()) return;
-              var btn = findLoginBtn();
-              if (btn && !hasAvatarDom() && Date.now() - pageStartedTs > 2000) {
-                sawLoggedOut = true;
-                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(false, 'no_avatar'); } catch (e) {}
-              }
-            }
-
-            function doEnterChatMode() {
-              installGuard();
-              if (is404()) { report404(); return; }
-              if (isVerify()) { reportFlow('verifying'); return; }
-              if (isLoginModal()) { reportFlow('login_popup'); return; }
-              if (isVideoOverlay()) return;
-
-              var root = findDualRoot();
-              if (root) {
-                applyLock(root);
-                reportDual(findAvatarUrl());
-                return;
-              }
-
-              var now = Date.now();
-              if (now - lastClickTs < 1000) return;
-              var drawer = findDrawer();
-              if (drawer) {
-                var exp = findExpandBtn(drawer);
-                if (exp) {
-                  lastClickTs = now;
-                  clickEl(exp);
+              filledNodes = [];
+              var inners = root.querySelectorAll('div, section, main');
+              for (var i = 0; i < inners.length; i++) {
+                var el = inners[i];
+                if (!vis(el)) continue;
+                var r = el.getBoundingClientRect();
+                if (r.height >= window.innerHeight * 0.35 &&
+                    r.width < window.innerWidth * 0.95 &&
+                    (el.querySelector('textarea,[contenteditable="true"]') || hasConversationList(el))) {
+                  if (!el.classList.contains('dy-dual-fill')) {
+                    el.classList.add('dy-dual-fill');
+                  }
+                  filledNodes.push(el);
                 }
-                return;
               }
-              var msg = findMsgEntry();
-              if (msg) {
-                lastClickTs = now;
-                clickEl(msg);
+
+              var hideSel = '[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"],#douyin-left-container,[data-e2e="nav"]';
+              var hs = document.querySelectorAll(hideSel);
+              for (var h = 0; h < hs.length; h++) {
+                var hn = hs[h];
+                if (hn === root || hn.contains(root) || root.contains(hn)) continue;
+                if (hn.querySelector && hn.querySelector('[role="dialog"], video')) continue;
+                if (!hn.classList.contains('dy-under-hide')) hn.classList.add('dy-under-hide');
+                hiddenNodes.push(hn);
               }
+
+              var vidActive = isVideoOverlay();
+              if (document.documentElement) {
+                if (vidActive) document.documentElement.classList.add('dy-video-active');
+                else document.documentElement.classList.remove('dy-video-active');
+              }
+              return true;
             }
 
-            function doLockedChatMode() {
-              installGuard();
-              if (isVideoOverlay()) return;
-              if (isVerify()) { reportFlow('verifying'); return; }
-              if (isLoginModal()) { reportFlow('login_popup'); return; }
-              if (is404()) { report404(); return; }
-
-              var root = findDualRoot();
-              if (root) {
-                applyLock(root);
-                return;
+            function isLoggedInDom() {
+              var hasAvatar = !!findAvatarUrl();
+              if (!hasAvatar) {
+                var avs = document.querySelectorAll('[data-e2e="user-avatar"],[class*="user-avatar"]');
+                for (var i = 0; i < avs.length; i++) {
+                  if (vis(avs[i]) && avs[i].getBoundingClientRect().width > 12) {
+                    hasAvatar = true;
+                    break;
+                  }
+                }
               }
-              if (lockedRoot) {
-                unlockDom();
-                reportLost();
-              }
+              return hasAvatar && findLoginEntryCandidates().length === 0;
             }
 
-            function apply() {
-              if (!document.documentElement) return;
-              ensureStyle();
-              if (mode === 'login') {
-                doLoginMode();
-              } else if (mode === 'extract_avatar') {
-                doExtractAvatarMode();
-              } else if (mode === 'enter_chat') {
-                doEnterChatMode();
-              } else if (mode === 'locked_chat') {
-                doLockedChatMode();
-              }
+            function probe() {
+              return {
+                is404: is404(),
+                isVerifying: isVerifying(),
+                isLoginModal: isLoginModal(),
+                loggedInDom: isLoggedInDom(),
+                avatarUrl: findAvatarUrl() || '',
+                hasLoginEntry: findLoginEntryCandidates().length > 0,
+                hasDrawer: !!findDrawer(),
+                hasDualChat: !!findDualRoot(),
+                hasVideoOverlay: isVideoOverlay(),
+                locked: !!lockedRoot && document.body.contains(lockedRoot)
+              };
             }
 
-            function schedule() {
-              if (timer) return;
-              timer = setTimeout(function () {
-                timer = null;
-                apply();
-              }, 180);
+            function pickTarget(cands) {
+              if (!cands || !cands.length) return { ok: false, reason: 'empty' };
+              for (var i = 0; i < cands.length; i++) {
+                var el = cands[i];
+                if (!vis(el)) continue;
+                var r = el.getBoundingClientRect();
+                if (r.width < 4 || r.height < 4) continue;
+                if (r.top < 4 || r.left < 4 || r.bottom > window.innerHeight - 4 || r.right > window.innerWidth - 4) {
+                  try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+                  return { ok: false, scrolled: true };
+                }
+                var cx = r.left + r.width / 2;
+                var cy = r.top + r.height / 2;
+                if (cx <= 1 || cy <= 1 || cx >= window.innerWidth - 1 || cy >= window.innerHeight - 1) continue;
+                var hit = document.elementFromPoint(cx, cy);
+                if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) continue;
+                return {
+                  ok: true,
+                  xRatio: cx / window.innerWidth,
+                  yRatio: cy / window.innerHeight,
+                  w: r.width,
+                  h: r.height,
+                  label: (el.innerText || el.getAttribute('aria-label') || el.className || '').toString().slice(0, 40)
+                };
+              }
+              return { ok: false, reason: 'not_visible_or_blocked' };
             }
 
             window.__dySetMode = function (m) {
-              if (m !== 'locked_chat' && m !== 'enter_chat') unlockDom();
-              mode = m || 'login';
-              lastClickTs = 0;
-              pageStartedTs = Date.now();
-              apply();
+              mode = m || 'idle';
+              styleOnce();
+              if (document.documentElement) {
+                if (mode === 'login' || mode === 'enter_chat') {
+                  document.documentElement.classList.add('dy-login-mode');
+                } else {
+                  document.documentElement.classList.remove('dy-login-mode');
+                }
+              }
+              if (mode !== 'enter_chat' && mode !== 'locked_chat') {
+                unlockDom();
+              }
+              if (mode === 'locked_chat') {
+                applyLock();
+              }
             };
 
-            window.__dyApplyNow = apply;
+            window.__dyProbe = function () {
+              try {
+                return probe();
+              } catch (e) {
+                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasDrawer: false, hasDualChat: false, hasVideoOverlay: false, locked: false };
+              }
+            };
 
-            window.__dyBackInChat = function () {
-              if (isVideoOverlay()) {
-                var closers = document.querySelectorAll(
+            window.__dyFindTarget = function (action) {
+              try {
+                if (action === 'login_entry') {
+                  return pickTarget(findLoginEntryCandidates());
+                }
+                if (action === 'msg_entry') {
+                  return pickTarget(findMsgEntryCandidates());
+                }
+                if (action === 'drawer_expand') {
+                  var drawer = findDrawer();
+                  return pickTarget(findExpandCandidates(drawer));
+                }
+                if (action === 'chat_back') {
+                  return pickTarget(findChatBackCandidates());
+                }
+                return { ok: false, reason: 'unknown_action' };
+              } catch (e) {
+                return { ok: false, reason: 'exception' };
+              }
+            };
+
+            window.__dyApplyLock = function () {
+              try {
+                return applyLock();
+              } catch (e) {
+                return false;
+              }
+            };
+
+            window.__dySetVideoActive = function (active) {
+              if (document.documentElement) {
+                if (active) document.documentElement.classList.add('dy-video-active');
+                else document.documentElement.classList.remove('dy-video-active');
+              }
+            };
+
+            window.__dyHandleBack = function () {
+              try {
+                var mods = document.querySelectorAll(
                   '[role="dialog"] [aria-label*="关闭"], [class*="video"] [class*="close"], ' +
                   '[class*="player"] [class*="close"], [class*="modal"] [class*="close"], ' +
-                  '[aria-label*="关闭"], [class*="close-btn"]'
+                  '[aria-label*="关闭"], [class*="close-btn"], [class*="CloseButton"]'
                 );
-                for (var i = 0; i < closers.length; i++) {
-                  if (vis(closers[i])) {
-                    clickEl(closers[i]);
-                    return 'video_closed';
-                  }
-                }
-                try {
-                  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
-                } catch (e) {}
-                return 'video_closed';
-              }
-              if (lockedRoot) {
-                var inp = findChatInput();
-                if (inp) {
-                  var cands = document.querySelectorAll(
-                    'button[aria-label*="返回"], [aria-label*="返回"], [data-e2e*="back"], ' +
-                    '[class*="back-btn"], [class*="backBtn"], [class*="header-back"]'
-                  );
-                  for (var j = 0; j < cands.length; j++) {
-                    if (!vis(cands[j])) continue;
-                    var r = cands[j].getBoundingClientRect();
-                    if (r.left > window.innerWidth * 0.25 && r.top < 160) {
-                      clickEl(cands[j]);
-                      return 'to_list';
+                for (var i = 0; i < mods.length; i++) {
+                  var m = mods[i];
+                  if (!vis(m)) continue;
+                  if (m.closest && m.closest('.dy-dual-root')) {
+                    var mr = m.getBoundingClientRect();
+                    if (mr.top < 120 && !m.closest('[class*="video"],[class*="player"],[class*="dialog"],[class*="modal"]')) {
+                      continue;
                     }
                   }
+                  m.click();
+                  return 'video_closed';
                 }
+                var backs = findChatBackCandidates();
+                if (backs.length > 0 && vis(backs[0])) {
+                  backs[0].click();
+                  return 'to_list';
+                }
+                return 'stay';
+              } catch (e) {
+                return 'stay';
               }
-              return 'stay';
             };
 
             window.__dyHandleLoginBack = function () {
-              if (isVerify() || isLoginModal()) {
-                var closers = document.querySelectorAll('[aria-label*="关闭"], [class*="close-btn"], [class*="closeBtn"], [class*="CloseButton"]');
+              try {
+                var closers = document.querySelectorAll('[aria-label*="关闭"], [aria-label*="close"], [class*="close-btn"], [class*="closeBtn"], [class*="CloseButton"]');
                 for (var i = 0; i < closers.length; i++) {
                   if (vis(closers[i])) {
-                    clickEl(closers[i]);
+                    closers[i].click();
                     return 'closed';
                   }
                 }
                 return 'stay';
+              } catch (e) {
+                return 'stay';
               }
-              return 'back_shell';
-            };
-
-            window.__dyCheckLoggedIn = function () {
-              if (isVerify() || isLoginModal()) return '0';
-              var btn = findLoginBtn();
-              if (!btn && (findAvatarUrl() || hasAvatarDom())) return '1';
-              return '0';
             };
 
             try {
-              ['pushState', 'replaceState'].forEach(function (fn) {
-                var orig = history[fn];
-                if (orig && !orig.__dyPatched) {
-                  history[fn] = function () {
-                    var ret = orig.apply(this, arguments);
-                    pageStartedTs = Date.now();
-                    schedule();
-                    return ret;
-                  };
-                  history[fn].__dyPatched = true;
+              var obs = new MutationObserver(function () {
+                if (mode === 'locked_chat' && lockedRoot && !document.body.contains(lockedRoot)) {
+                  lockedRoot = null;
+                }
+                if (mode === 'locked_chat' && document.documentElement) {
+                  var vid = isVideoOverlay();
+                  if (vid) document.documentElement.classList.add('dy-video-active');
+                  else document.documentElement.classList.remove('dy-video-active');
                 }
               });
-            } catch (e) {}
-            window.addEventListener('popstate', schedule);
-            window.addEventListener('hashchange', schedule);
-
-            try {
-              var obs = new MutationObserver(function () { schedule(); });
-              obs.observe(document.documentElement, {
-                childList: true,
-                subtree: true,
-                characterData: true,
-                attributes: true,
-                attributeFilter: ['hidden', 'aria-hidden']
-              });
+              obs.observe(document.documentElement, { childList: true, subtree: true });
             } catch (e) {}
 
-            if (document.readyState === 'loading') {
-              document.addEventListener('DOMContentLoaded', function () { setTimeout(apply, 80); });
-            } else {
-              setTimeout(apply, 80);
-            }
-            setInterval(apply, 900);
+            window.addEventListener('popstate', function () {
+              if (mode === 'locked_chat' && !isVideoOverlay()) {
+                applyLock();
+              }
+            });
           })();
           EOF
 
@@ -869,10 +874,15 @@ jobs:
           import android.graphics.BitmapFactory;
           import android.graphics.Canvas;
           import android.graphics.Color;
+          import android.graphics.ColorFilter;
           import android.graphics.Paint;
+          import android.graphics.PixelFormat;
           import android.graphics.PorterDuff;
           import android.graphics.PorterDuffXfermode;
+          import android.graphics.Rect;
+          import android.graphics.RectF;
           import android.graphics.Typeface;
+          import android.graphics.drawable.Drawable;
           import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
           import android.os.Build;
@@ -880,9 +890,11 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.os.Message;
+          import android.os.SystemClock;
           import android.util.Log;
           import android.util.TypedValue;
           import android.view.Gravity;
+          import android.view.MotionEvent;
           import android.view.View;
           import android.view.ViewGroup;
           import android.view.Window;
@@ -908,54 +920,83 @@ jobs:
           import java.io.InputStream;
           import java.net.HttpURLConnection;
           import java.net.URL;
+          import java.net.URLDecoder;
+          import org.json.JSONObject;
 
           public class MainActivity extends Activity {
-              private static final int ST_CHECKING = 0;
+              private static final int ST_CHECKING_LOGIN = 0;
               private static final int ST_UNLOGGED = 1;
               private static final int ST_LOGGING_IN = 2;
-              private static final int ST_ENTERING_CHAT = 3;
-              private static final int ST_CHAT_LOCKED = 4;
-              private static final int ST_VIDEO_PLAYING = 5;
+              private static final int ST_VERIFYING = 3;
+              private static final int ST_ENTERING_CHAT = 4;
+              private static final int ST_CHAT_LOCKED = 5;
+              private static final int ST_VIDEO_PLAYING = 6;
 
-              private static final int REQ_PERM = 2001;
-              private static final int REQ_FILE = 2002;
+              private static final int REQ_PERM = 3001;
+              private static final int REQ_FILE = 3002;
 
               private static final String UA =
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
               private FrameLayout root;
               private WebView webView;
+              private FrameLayout shellOverlay;
+              private FrameLayout loadingOverlay;
+              private TextView loadingText;
               private FrameLayout popupBox;
               private WebView popupWebView;
               private FrameLayout customBox;
               private View customView;
               private WebChromeClient.CustomViewCallback customCallback;
 
-              private FrameLayout shellOverlay;
-              private FrameLayout loadingOverlay;
               private ImageView avatarImg;
-              private TextView avatarPh;
               private TextView actionBtn;
-              private TextView settingsBtn;
 
-              private int state = ST_CHECKING;
+              private int state = ST_CHECKING_LOGIN;
+              private int stateBeforeVideo = ST_CHAT_LOCKED;
               private boolean loggedIn = false;
+              private boolean webStarted = false;
               private boolean chatLocked = false;
               private boolean verifying = false;
               private boolean loginModal = false;
-              private boolean webStarted = false;
-              private boolean transitioning = false;
-              private int stateBeforeVideo = ST_CHAT_LOCKED;
+              private boolean tapInProgress = false;
+              private boolean probing = false;
+              private boolean fallbackDialogShown = false;
 
-              private long lastBackTs = 0;
-              private long last404Reload = 0;
+              private long lastTapMs = 0;
+              private long lastBackMs = 0;
+              private long last404ReloadMs = 0;
+              private long loginStartMs = 0;
+              private long enterStartMs = 0;
+              private long lastLostRecoverMs = 0;
+              private int loginReloadCount = 0;
+              private int enterReloadCount = 0;
+
               private String avatarUrlCache = "";
               private String injectJs = "";
-
               private PermissionRequest pendingPermission;
               private ValueCallback<Uri[]> pendingFile;
 
               private final Handler ui = new Handler(Looper.getMainLooper());
+
+              private static class PlaceholderAvatarDrawable extends Drawable {
+                  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  @Override
+                  public void draw(Canvas canvas) {
+                      Rect b = getBounds();
+                      float w = b.width();
+                      float h = b.height();
+                      paint.setColor(Color.parseColor("#2A2C3A"));
+                      canvas.drawCircle(w / 2f, h / 2f, Math.min(w, h) / 2f, paint);
+                      paint.setColor(Color.parseColor("#7A8194"));
+                      canvas.drawCircle(w * 0.5f, h * 0.38f, w * 0.16f, paint);
+                      RectF oval = new RectF(w * 0.22f, h * 0.56f, w * 0.78f, h * 1.02f);
+                      canvas.drawOval(oval, paint);
+                  }
+                  @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+                  @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+                  @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+              }
 
               private int dp(int v) {
                   return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
@@ -969,11 +1010,10 @@ jobs:
                   return d;
               }
 
-              private GradientDrawable roundBg(int fill, int radius, int stroke) {
+              private GradientDrawable roundBg(int fill, int radius) {
                   GradientDrawable d = new GradientDrawable();
                   d.setColor(fill);
                   d.setCornerRadius(dp(radius));
-                  if (stroke != 0) d.setStroke(dp(1), stroke);
                   return d;
               }
 
@@ -1013,40 +1053,26 @@ jobs:
               }
 
               private String modeForState() {
-                  if (state == ST_LOGGING_IN) return "login";
+                  if (state == ST_LOGGING_IN || state == ST_VERIFYING) return "login";
                   if (state == ST_ENTERING_CHAT) return "enter_chat";
                   if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) return "locked_chat";
-                  if (state == ST_UNLOGGED && loggedIn) return "extract_avatar";
-                  return "login";
+                  return "idle";
               }
 
-              private void injectInto(WebView wv, String mode) {
+              private void injectMode(WebView wv, String mode) {
                   if (wv == null) return;
+                  String url = wv.getUrl();
+                  if (url == null || !url.startsWith("http")) return;
                   String js = getInjectJs();
                   if (!js.isEmpty()) wv.evaluateJavascript(js, null);
                   wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('" + mode + "');}", null);
               }
 
               private void injectCurrent() {
-                  if (webView != null) injectInto(webView, modeForState());
-                  if (popupWebView != null && popupBox != null && popupBox.getVisibility() == View.VISIBLE) {
-                      String pm = (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING)
-                          ? "locked_chat" : modeForState();
-                      injectInto(popupWebView, pm);
-                  }
-              }
-
-              private void updateAvatarBitmap(Bitmap bmp) {
-                  if (avatarImg == null || avatarPh == null) return;
-                  if (bmp != null) {
-                      avatarImg.setImageBitmap(bmp);
-                      avatarImg.setVisibility(View.VISIBLE);
-                      avatarPh.setVisibility(View.GONE);
-                  } else {
-                      avatarImg.setImageDrawable(null);
-                      avatarImg.setVisibility(View.GONE);
-                      avatarPh.setVisibility(View.VISIBLE);
-                      avatarPh.setText(loggedIn ? "抖音" : "头像");
+                  if (webView != null) injectMode(webView, modeForState());
+                  if (popupBox != null && popupBox.getVisibility() == View.VISIBLE && popupWebView != null) {
+                      injectMode(popupWebView, (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || state == ST_ENTERING_CHAT)
+                          ? "locked_chat" : modeForState());
                   }
               }
 
@@ -1057,14 +1083,19 @@ jobs:
                   int d = Math.min(w, h);
                   Bitmap out = Bitmap.createBitmap(d, d, Bitmap.Config.ARGB_8888);
                   Canvas c = new Canvas(out);
-                  Paint p = new Paint();
-                  p.setAntiAlias(true);
+                  Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                   c.drawCircle(d / 2f, d / 2f, d / 2f, p);
                   p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
                   int left = (w - d) / 2;
                   int top = (h - d) / 2;
                   c.drawBitmap(src, -left, -top, p);
                   return out;
+              }
+
+              private void updateAvatar(Bitmap bmp) {
+                  if (avatarImg == null) return;
+                  if (bmp != null) avatarImg.setImageBitmap(bmp);
+                  else avatarImg.setImageDrawable(new PlaceholderAvatarDrawable());
               }
 
               private void downloadAvatar(final String url) {
@@ -1087,7 +1118,7 @@ jobs:
                                   ui.post(new Runnable() {
                                       @Override
                                       public void run() {
-                                          updateAvatarBitmap(bmp);
+                                          updateAvatar(bmp);
                                       }
                                   });
                               }
@@ -1101,22 +1132,20 @@ jobs:
               private void applyState() {
                   boolean inCustom = customView != null;
                   boolean inPopup = popupBox != null && popupBox.getVisibility() == View.VISIBLE;
-
-                  boolean showShell = !inCustom && !inPopup && (state == ST_CHECKING || state == ST_UNLOGGED);
+                  boolean showShell = !inCustom && !inPopup && (state == ST_CHECKING_LOGIN || state == ST_UNLOGGED);
                   shellOverlay.setVisibility(showShell ? View.VISIBLE : View.GONE);
 
-                  if (state == ST_CHECKING) {
+                  if (state == ST_CHECKING_LOGIN) {
                       actionBtn.setVisibility(View.INVISIBLE);
                   } else if (state == ST_UNLOGGED) {
                       actionBtn.setVisibility(View.VISIBLE);
                       actionBtn.setText(loggedIn ? "进入私信" : "登录");
                   }
 
-                  boolean webVisible = !inCustom && (state == ST_LOGGING_IN || state == ST_ENTERING_CHAT ||
-                      state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || (state == ST_UNLOGGED && loggedIn) || inPopup);
-                  webView.setVisibility(webVisible ? View.VISIBLE : View.INVISIBLE);
+                  webView.setVisibility(View.VISIBLE);
 
-                  boolean showLoading = !inCustom && !inPopup && state == ST_ENTERING_CHAT &&
+                  boolean showLoading = !inCustom && !inPopup &&
+                      (state == ST_LOGGING_IN || state == ST_ENTERING_CHAT) &&
                       !verifying && !loginModal;
                   loadingOverlay.setVisibility(showLoading ? View.VISIBLE : View.GONE);
               }
@@ -1127,90 +1156,49 @@ jobs:
                   injectCurrent();
               }
 
-              private void enterChatSilently() {
-                  if (transitioning) return;
-                  transitioning = true;
-                  ui.postDelayed(new Runnable() {
-                      @Override
-                      public void run() {
-                          transitioning = false;
-                      }
-                  }, 1500);
-
-                  loggedIn = true;
-                  chatLocked = false;
-                  verifying = false;
-                  loginModal = false;
-                  state = ST_ENTERING_CHAT;
-                  applyState();
-
-                  String url = webView.getUrl();
-                  if (url == null || !url.startsWith("https://www.douyin.com")) {
-                      webStarted = true;
-                      webView.loadUrl("https://www.douyin.com/");
-                  } else {
-                      injectInto(webView, "enter_chat");
-                  }
-              }
-
               private void startLoginFlow() {
                   loggedIn = false;
-                  chatLocked = false;
                   verifying = false;
                   loginModal = false;
+                  chatLocked = false;
+                  fallbackDialogShown = false;
+                  loginReloadCount = 0;
+                  loginStartMs = SystemClock.uptimeMillis();
+                  lastTapMs = 0;
                   state = ST_LOGGING_IN;
+                  loadingText.setText("正在打开登录...");
                   applyState();
-                  if (!webStarted) {
+
+                  String u = webView.getUrl();
+                  if (u == null || !u.startsWith("https://www.douyin.com")) {
                       webStarted = true;
                       webView.loadUrl("https://www.douyin.com/");
                   } else {
-                      String url = webView.getUrl();
-                      if (url == null || !url.startsWith("https://www.douyin.com")) {
-                          webView.loadUrl("https://www.douyin.com/");
-                      } else {
-                          injectInto(webView, "login");
-                      }
+                      injectCurrent();
                   }
               }
 
-              private void logoutAndReset() {
-                  loggedIn = false;
-                  chatLocked = false;
+              private void enterChatSilently() {
+                  loggedIn = true;
                   verifying = false;
                   loginModal = false;
-                  avatarUrlCache = "";
-                  updateAvatarBitmap(null);
-                  closePopup();
-                  hideCustom();
-                  try {
-                      CookieManager.getInstance().removeAllCookies(null);
-                      CookieManager.getInstance().flush();
-                      WebStorage.getInstance().deleteAllData();
-                      webView.clearCache(true);
-                      webView.clearHistory();
-                  } catch (Exception e) {}
-                  webStarted = false;
-                  webView.loadUrl("about:blank");
-                  state = ST_UNLOGGED;
-                  applyState();
-              }
-
-              private void handle404() {
-                  long now = System.currentTimeMillis();
-                  if (state != ST_ENTERING_CHAT && state != ST_CHAT_LOCKED) return;
-                  if (now - last404Reload < 3500) return;
-                  last404Reload = now;
                   chatLocked = false;
-                  verifying = false;
-                  loginModal = false;
+                  fallbackDialogShown = false;
+                  enterReloadCount = 0;
+                  enterStartMs = SystemClock.uptimeMillis();
+                  lastLostRecoverMs = SystemClock.uptimeMillis();
+                  lastTapMs = 0;
                   state = ST_ENTERING_CHAT;
+                  loadingText.setText("正在进入私信...");
                   applyState();
-                  try {
-                      webView.stopLoading();
-                      webView.clearHistory();
-                  } catch (Exception e) {}
-                  webStarted = true;
-                  webView.loadUrl("https://www.douyin.com/");
+
+                  String u = webView.getUrl();
+                  if (u == null || !u.startsWith("https://www.douyin.com")) {
+                      webStarted = true;
+                      webView.loadUrl("https://www.douyin.com/");
+                  } else {
+                      injectCurrent();
+                  }
               }
 
               private void closePopup() {
@@ -1227,7 +1215,7 @@ jobs:
                   applyState();
               }
 
-              private void hideCustom() {
+              private void hideCustomView() {
                   if (customView == null) return;
                   try {
                       if (customBox != null) {
@@ -1243,30 +1231,341 @@ jobs:
                   injectCurrent();
               }
 
-              private void showLogoutDialog() {
-                  String[] items = loggedIn
-                      ? new String[]{"退出登录并回到壳页", "取消"}
-                      : new String[]{"清除缓存", "取消"};
+              private void logoutAndReset() {
+                  loggedIn = false;
+                  chatLocked = false;
+                  verifying = false;
+                  loginModal = false;
+                  avatarUrlCache = "";
+                  updateAvatar(null);
+                  closePopup();
+                  hideCustomView();
+                  try {
+                      CookieManager.getInstance().removeAllCookies(null);
+                      CookieManager.getInstance().flush();
+                      WebStorage.getInstance().deleteAllData();
+                      webView.clearCache(true);
+                      webView.clearHistory();
+                  } catch (Exception e) {}
+                  webStarted = false;
+                  webView.loadUrl("about:blank");
+                  state = ST_UNLOGGED;
+                  applyState();
+              }
+
+              private void handle404() {
+                  long now = SystemClock.uptimeMillis();
+                  if (state != ST_ENTERING_CHAT && state != ST_CHAT_LOCKED) return;
+                  if (now - last404ReloadMs < 3500) return;
+                  last404ReloadMs = now;
+                  chatLocked = false;
+                  verifying = false;
+                  loginModal = false;
+                  state = ST_ENTERING_CHAT;
+                  loadingText.setText("正在恢复私信...");
+                  applyState();
+                  try {
+                      webView.stopLoading();
+                      webView.clearHistory();
+                  } catch (Exception e) {}
+                  webStarted = true;
+                  webView.loadUrl("https://www.douyin.com/");
+              }
+
+              private void showTimeoutDialog(String title, final int fallbackState) {
+                  if (fallbackDialogShown) return;
+                  fallbackDialogShown = true;
+                  loadingOverlay.setVisibility(View.GONE);
                   AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
-                  b.setTitle("设置");
-                  b.setItems(items, new DialogInterface.OnClickListener() {
+                  b.setTitle(title);
+                  b.setMessage("自动操作超时，是否重试？");
+                  b.setPositiveButton("重试", new DialogInterface.OnClickListener() {
                       @Override
-                      public void onClick(DialogInterface d, int which) {
-                          if (which == 0) {
-                              if (loggedIn) {
-                                  logoutAndReset();
-                              } else {
-                                  try {
-                                      webView.clearCache(true);
-                                      CookieManager.getInstance().removeAllCookies(null);
-                                      CookieManager.getInstance().flush();
-                                  } catch (Exception e) {}
-                                  Toast.makeText(MainActivity.this, "已清除缓存", Toast.LENGTH_SHORT).show();
-                              }
+                      public void onClick(DialogInterface d, int w) {
+                          fallbackDialogShown = false;
+                          if (fallbackState == ST_LOGGING_IN) {
+                              startLoginFlow();
+                          } else {
+                              enterChatSilently();
                           }
                       }
                   });
+                  b.setNegativeButton("返回壳页", new DialogInterface.OnClickListener() {
+                      @Override
+                      public void onClick(DialogInterface d, int w) {
+                          fallbackDialogShown = false;
+                          state = ST_UNLOGGED;
+                          applyState();
+                      }
+                  });
+                  b.setOnCancelListener(new DialogInterface.OnCancelListener() {
+                      @Override
+                      public void onCancel(DialogInterface d) {
+                          fallbackDialogShown = false;
+                          state = ST_UNLOGGED;
+                          applyState();
+                      }
+                  });
                   b.show();
+              }
+
+              private void dispatchTrustedTap(final WebView wv, final float x, final float y) {
+                  if (wv == null || tapInProgress) return;
+                  if (x <= 0 || y <= 0 || x >= wv.getWidth() || y >= wv.getHeight()) return;
+                  tapInProgress = true;
+                  wv.setVisibility(View.VISIBLE);
+                  wv.requestFocus();
+                  final long downTime = SystemClock.uptimeMillis();
+                  MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                  wv.dispatchTouchEvent(down);
+                  down.recycle();
+                  ui.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          long upTime = SystemClock.uptimeMillis();
+                          MotionEvent up = MotionEvent.obtain(downTime, upTime, MotionEvent.ACTION_UP, x, y, 0);
+                          wv.dispatchTouchEvent(up);
+                          up.recycle();
+                          ui.postDelayed(new Runnable() {
+                              @Override
+                              public void run() {
+                                  tapInProgress = false;
+                              }
+                          }, 320);
+                      }
+                  }, 55);
+              }
+
+              private String unquoteJs(String raw) {
+                  if (raw == null || raw.equals("null") || raw.length() < 2) return "";
+                  if (raw.startsWith("\"") && raw.endsWith("\"")) {
+                      raw = raw.substring(1, raw.length() - 1);
+                  }
+                  try {
+                      return URLDecoder.decode(raw, "UTF-8");
+                  } catch (Exception e) {
+                      return "";
+                  }
+              }
+
+              private void findAndTap(final WebView wv, final String action) {
+                  if (wv == null || tapInProgress) return;
+                  String js = "(function(){try{return encodeURIComponent(JSON.stringify(window.__dyFindTarget?window.__dyFindTarget('" + action + "'):{ok:false}));}catch(e){return encodeURIComponent('{\"ok\":false}');}})()";
+                  wv.evaluateJavascript(js, new ValueCallback<String>() {
+                      @Override
+                      public void onReceiveValue(String value) {
+                          String decoded = unquoteJs(value);
+                          if (decoded.isEmpty()) return;
+                          try {
+                              JSONObject o = new JSONObject(decoded);
+                              if (!o.optBoolean("ok", false)) return;
+                              double xr = o.optDouble("xRatio", -1);
+                              double yr = o.optDouble("yRatio", -1);
+                              if (xr <= 0 || yr <= 0 || xr >= 1 || yr >= 1) return;
+                              int w = wv.getWidth();
+                              int h = wv.getHeight();
+                              if (w <= 0 || h <= 0) return;
+                              float x = (float) (xr * w);
+                              float y = (float) (yr * h);
+                              lastTapMs = SystemClock.uptimeMillis();
+                              dispatchTrustedTap(wv, x, y);
+                          } catch (Exception e) {
+                              Log.d("DyClean", "parse target error");
+                          }
+                      }
+                  });
+              }
+
+              private void probeActive() {
+                  if (probing || tapInProgress || fallbackDialogShown) return;
+                  final WebView wv = (popupBox != null && popupBox.getVisibility() == View.VISIBLE && popupWebView != null)
+                      ? popupWebView : webView;
+                  if (wv == null) return;
+                  String u = wv.getUrl();
+                  if (u == null || !u.startsWith("http")) return;
+                  probing = true;
+                  wv.evaluateJavascript(
+                      "(function(){try{return encodeURIComponent(JSON.stringify(window.__dyProbe?window.__dyProbe():{}));}catch(e){return '';}})()",
+                      new ValueCallback<String>() {
+                          @Override
+                          public void onReceiveValue(String value) {
+                              probing = false;
+                              String decoded = unquoteJs(value);
+                              if (decoded.isEmpty()) return;
+                              try {
+                                  JSONObject o = new JSONObject(decoded);
+                                  onProbeResult(wv, o);
+                              } catch (Exception e) {}
+                          }
+                      }
+                  );
+              }
+
+              private void onProbeResult(WebView wv, JSONObject o) {
+                  boolean is404 = o.optBoolean("is404", false);
+                  boolean isVer = o.optBoolean("isVerifying", false);
+                  boolean isLoginMod = o.optBoolean("isLoginModal", false);
+                  boolean loggedDom = o.optBoolean("loggedInDom", false);
+                  String avatarUrl = o.optString("avatarUrl", "");
+                  boolean hasLogin = o.optBoolean("hasLoginEntry", false);
+                  boolean hasDrawer = o.optBoolean("hasDrawer", false);
+                  boolean hasDual = o.optBoolean("hasDualChat", false);
+                  boolean hasVideo = o.optBoolean("hasVideoOverlay", false);
+                  boolean locked = o.optBoolean("locked", false);
+
+                  if (avatarUrl != null && avatarUrl.startsWith("http") && !avatarUrl.equals(avatarUrlCache)) {
+                      avatarUrlCache = avatarUrl;
+                      downloadAvatar(avatarUrl);
+                  }
+
+                  long now = SystemClock.uptimeMillis();
+
+                  if (state == ST_CHECKING_LOGIN) {
+                      state = ST_UNLOGGED;
+                      applyState();
+                      return;
+                  }
+
+                  if (state == ST_UNLOGGED) {
+                      if (loggedIn) {
+                          if (hasLogin && !loggedDom && !hasDual && now - lastLostRecoverMs > 3500) {
+                              loggedIn = false;
+                              applyState();
+                          }
+                      }
+                      return;
+                  }
+
+                  if (state == ST_LOGGING_IN) {
+                      if (is404) {
+                          if (loginReloadCount < 2) {
+                              loginReloadCount++;
+                              webView.loadUrl("https://www.douyin.com/");
+                          }
+                          return;
+                      }
+                      if (isVer || isLoginMod) {
+                          verifying = true;
+                          loginModal = true;
+                          state = ST_VERIFYING;
+                          applyState();
+                          return;
+                      }
+                      if (loggedDom || (hasLoginCookie() && !hasLogin)) {
+                          enterChatSilently();
+                          return;
+                      }
+                      if (hasLogin && now - lastTapMs > 1300) {
+                          findAndTap(wv, "login_entry");
+                      }
+                      if (now - loginStartMs > 20000) {
+                          showTimeoutDialog("打开登录超时", ST_LOGGING_IN);
+                      }
+                      return;
+                  }
+
+                  if (state == ST_VERIFYING) {
+                      if (isVer || isLoginMod) return;
+                      if (loggedDom || hasLoginCookie()) {
+                          enterChatSilently();
+                      } else {
+                          loggedIn = false;
+                          verifying = false;
+                          loginModal = false;
+                          state = ST_UNLOGGED;
+                          applyState();
+                      }
+                      return;
+                  }
+
+                  if (state == ST_ENTERING_CHAT) {
+                      if (is404) {
+                          handle404();
+                          return;
+                      }
+                      if (isVer || isLoginMod) {
+                          verifying = true;
+                          loginModal = true;
+                          state = ST_VERIFYING;
+                          applyState();
+                          return;
+                      }
+                      if (hasVideo) return;
+
+                      if (hasDual) {
+                          wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
+                          chatLocked = true;
+                          verifying = false;
+                          loginModal = false;
+                          state = ST_CHAT_LOCKED;
+                          applyState();
+                          return;
+                      }
+
+                      if (now - enterStartMs > 28000) {
+                          if (enterReloadCount < 2) {
+                              enterReloadCount++;
+                              enterStartMs = now;
+                              webView.stopLoading();
+                              webView.clearHistory();
+                              webView.loadUrl("https://www.douyin.com/");
+                          } else {
+                              showTimeoutDialog("进入私信超时", ST_UNLOGGED);
+                          }
+                          return;
+                      }
+
+                      if (hasDrawer) {
+                          if (now - lastTapMs > 1100) {
+                              findAndTap(wv, "drawer_expand");
+                          }
+                      } else {
+                          if (now - lastTapMs > 1300) {
+                              findAndTap(wv, "msg_entry");
+                          }
+                      }
+                      return;
+                  }
+
+                  if (state == ST_CHAT_LOCKED) {
+                      if (is404) {
+                          handle404();
+                          return;
+                      }
+                      if (isVer || isLoginMod) {
+                          verifying = true;
+                          loginModal = true;
+                          state = ST_VERIFYING;
+                          applyState();
+                          return;
+                      }
+                      if (hasVideo) {
+                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(true);}", null);
+                          return;
+                      } else {
+                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(false);}", null);
+                      }
+                      if (hasDual) {
+                          if (!locked) {
+                              wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
+                          }
+                          return;
+                      }
+                      if (now - lastLostRecoverMs > 2500) {
+                          lastLostRecoverMs = now;
+                          enterChatSilently();
+                      }
+                  }
+              }
+
+              private void tick() {
+                  probeActive();
+                  ui.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          tick();
+                      }
+                  }, 600);
               }
 
               private void configureWebView(WebView wv) {
@@ -1292,6 +1591,7 @@ jobs:
                   cm.setAcceptThirdPartyCookies(wv, true);
 
                   wv.setBackgroundColor(Color.parseColor("#161823"));
+                  wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                   wv.addJavascriptInterface(new DyBridge(), "DyBridge");
                   wv.setWebChromeClient(makeChromeClient());
                   wv.setWebViewClient(makeWebClient());
@@ -1309,13 +1609,6 @@ jobs:
                           state = ST_VIDEO_PLAYING;
                           customView = view;
                           customCallback = callback;
-                          if (customBox == null) {
-                              customBox = new FrameLayout(MainActivity.this);
-                              customBox.setBackgroundColor(Color.BLACK);
-                              customBox.setVisibility(View.GONE);
-                              root.addView(customBox, new FrameLayout.LayoutParams(
-                                  ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                          }
                           customBox.removeAllViews();
                           customBox.addView(view, new FrameLayout.LayoutParams(
                               ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1325,7 +1618,7 @@ jobs:
 
                       @Override
                       public void onHideCustomView() {
-                          hideCustom();
+                          hideCustomView();
                       }
 
                       @Override
@@ -1410,6 +1703,8 @@ jobs:
                               closePopup();
                               if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
                                   injectCurrent();
+                              } else if (loggedIn && (state == ST_LOGGING_IN || state == ST_VERIFYING)) {
+                                  enterChatSilently();
                               }
                           }
                       }
@@ -1442,12 +1737,10 @@ jobs:
                           if (isVerifyUrl(url)) {
                               verifying = true;
                               loginModal = true;
-                              ui.post(new Runnable() {
-                                  @Override
-                                  public void run() {
-                                      applyState();
-                                  }
-                              });
+                              if (state == ST_LOGGING_IN) {
+                                  state = ST_VERIFYING;
+                                  applyState();
+                              }
                           }
                       }
 
@@ -1471,24 +1764,17 @@ jobs:
                       public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-                          view.evaluateJavascript(
-                              "(function(){var t=(document.body&&document.body.innerText)||'';return (t.indexOf('页面不见啦')>=0||t.indexOf('页面不存在')>=0||(t.indexOf('回首页看看')>=0&&t.indexOf('404')>=0))?'1':'0';})()",
-                              new ValueCallback<String>() {
+                          if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                              String mode = (view == popupWebView && (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || state == ST_ENTERING_CHAT))
+                                  ? "locked_chat" : modeForState();
+                              injectMode(view, mode);
+                              ui.postDelayed(new Runnable() {
                                   @Override
-                                  public void onReceiveValue(String value) {
-                                      if ("1".equals(value)) handle404();
+                                  public void run() {
+                                      injectCurrent();
                                   }
-                              }
-                          );
-                          String mode = (view == popupWebView && (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING))
-                              ? "locked_chat" : modeForState();
-                          injectInto(view, mode);
-                          ui.postDelayed(new Runnable() {
-                              @Override
-                              public void run() {
-                                  injectCurrent();
-                              }
-                          }, 700);
+                              }, 500);
+                          }
                       }
                   };
               }
@@ -1497,119 +1783,6 @@ jobs:
                   @JavascriptInterface
                   public void onLog(String msg) {
                       Log.d("DyClean", String.valueOf(msg));
-                  }
-
-                  @JavascriptInterface
-                  public void onAvatarUrl(final String url) {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (url != null && !url.equals(avatarUrlCache)) {
-                                  avatarUrlCache = url;
-                                  downloadAvatar(url);
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onLoginStateChanged(final boolean ok, final String info) {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (ok) {
-                                  if (!loggedIn) {
-                                      loggedIn = true;
-                                      updateAvatarBitmap(null);
-                                  }
-                                  if (state == ST_UNLOGGED && hasLoginCookie()) {
-                                      applyState();
-                                  }
-                                  if (state == ST_LOGGING_IN && !verifying && !loginModal) {
-                                      enterChatSilently();
-                                  }
-                              } else {
-                                  if (state == ST_UNLOGGED && !hasLoginCookie()) {
-                                      loggedIn = false;
-                                      updateAvatarBitmap(null);
-                                      applyState();
-                                  }
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onFlowState(final String st) {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if ("verifying".equals(st)) {
-                                  verifying = true;
-                                  loginModal = true;
-                                  if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
-                                      applyState();
-                                  }
-                              } else if ("login_popup".equals(st)) {
-                                  verifying = false;
-                                  loginModal = true;
-                                  if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
-                                      applyState();
-                                  }
-                              } else {
-                                  boolean was = verifying || loginModal;
-                                  verifying = false;
-                                  loginModal = false;
-                                  if (was) applyState();
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onDualChatReady(final String avatar) {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (avatar != null && !avatar.isEmpty()) {
-                                  if (!avatar.equals(avatarUrlCache)) {
-                                      avatarUrlCache = avatar;
-                                      downloadAvatar(avatar);
-                                  }
-                              }
-                              loggedIn = true;
-                              verifying = false;
-                              loginModal = false;
-                              chatLocked = true;
-                              state = ST_CHAT_LOCKED;
-                              applyState();
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onChatLost() {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (state == ST_CHAT_LOCKED && !verifying && !loginModal) {
-                                  chatLocked = false;
-                                  state = ST_ENTERING_CHAT;
-                                  applyState();
-                                  injectCurrent();
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onPage404() {
-                      ui.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              handle404();
-                          }
-                      });
                   }
               }
 
@@ -1637,30 +1810,8 @@ jobs:
                   });
 
                   webView = new WebView(this);
-                  webView.setVisibility(View.INVISIBLE);
                   configureWebView(webView);
                   root.addView(webView, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-                  popupBox = new FrameLayout(this);
-                  popupBox.setBackgroundColor(Color.parseColor("#161823"));
-                  popupBox.setVisibility(View.GONE);
-                  root.addView(popupBox, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-                  loadingOverlay = new FrameLayout(this);
-                  loadingOverlay.setBackgroundColor(Color.parseColor("#161823"));
-                  loadingOverlay.setClickable(true);
-                  loadingOverlay.setFocusable(true);
-                  loadingOverlay.setVisibility(View.GONE);
-                  TextView loadTv = new TextView(this);
-                  loadTv.setText("正在进入私信...");
-                  loadTv.setTextColor(Color.parseColor("#9CA3AF"));
-                  loadTv.setTextSize(15);
-                  loadTv.setGravity(Gravity.CENTER);
-                  loadingOverlay.addView(loadTv, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                  root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                   shellOverlay = new FrameLayout(this);
@@ -1672,18 +1823,11 @@ jobs:
                   FrameLayout avatarBox = new FrameLayout(this);
                   avatarBox.setBackground(ovalBg(Color.parseColor("#252632"), Color.parseColor("#3E4052")));
                   avatarBox.setClipToOutline(true);
+
                   avatarImg = new ImageView(this);
                   avatarImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                  avatarImg.setVisibility(View.GONE);
+                  avatarImg.setImageDrawable(new PlaceholderAvatarDrawable());
                   avatarBox.addView(avatarImg, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                  avatarPh = new TextView(this);
-                  avatarPh.setText("头像");
-                  avatarPh.setTextColor(Color.parseColor("#9CA3AF"));
-                  avatarPh.setTextSize(16);
-                  avatarPh.setTypeface(Typeface.DEFAULT_BOLD);
-                  avatarPh.setGravity(Gravity.CENTER);
-                  avatarBox.addView(avatarPh, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                   actionBtn = new TextView(this);
@@ -1693,7 +1837,7 @@ jobs:
                   actionBtn.setTypeface(Typeface.DEFAULT_BOLD);
                   actionBtn.setGravity(Gravity.CENTER);
                   actionBtn.setPadding(dp(20), dp(12), dp(20), dp(12));
-                  actionBtn.setBackground(roundBg(Color.parseColor("#FE2C55"), 24, 0));
+                  actionBtn.setBackground(roundBg(Color.parseColor("#FE2C55"), 24));
                   actionBtn.setClickable(true);
 
                   center.addView(avatarBox, new LinearLayout.LayoutParams(dp(96), dp(96)));
@@ -1703,20 +1847,34 @@ jobs:
 
                   shellOverlay.addView(center, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-
-                  settingsBtn = new TextView(this);
-                  settingsBtn.setText("设置");
-                  settingsBtn.setTextColor(Color.parseColor("#9CA3AF"));
-                  settingsBtn.setTextSize(13);
-                  settingsBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
-                  settingsBtn.setAlpha(0.75f);
-                  FrameLayout.LayoutParams setLp = new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                      Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-                  setLp.bottomMargin = dp(24);
-                  shellOverlay.addView(settingsBtn, setLp);
-
                   root.addView(shellOverlay, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  loadingOverlay = new FrameLayout(this);
+                  loadingOverlay.setBackgroundColor(Color.parseColor("#161823"));
+                  loadingOverlay.setClickable(true);
+                  loadingOverlay.setFocusable(true);
+                  loadingOverlay.setVisibility(View.GONE);
+                  loadingText = new TextView(this);
+                  loadingText.setText("正在进入私信...");
+                  loadingText.setTextColor(Color.parseColor("#9CA3AF"));
+                  loadingText.setTextSize(15);
+                  loadingText.setGravity(Gravity.CENTER);
+                  loadingOverlay.addView(loadingText, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                  root.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  popupBox = new FrameLayout(this);
+                  popupBox.setBackgroundColor(Color.parseColor("#161823"));
+                  popupBox.setVisibility(View.GONE);
+                  root.addView(popupBox, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  customBox = new FrameLayout(this);
+                  customBox.setBackgroundColor(Color.BLACK);
+                  customBox.setVisibility(View.GONE);
+                  root.addView(customBox, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                   setContentView(root);
@@ -1733,38 +1891,46 @@ jobs:
                       }
                   });
 
-                  settingsBtn.setOnClickListener(new View.OnClickListener() {
+                  avatarBox.setOnLongClickListener(new View.OnLongClickListener() {
                       @Override
-                      public void onClick(View v) {
-                          showLogoutDialog();
+                      public boolean onLongClick(View v) {
+                          if (!loggedIn) return false;
+                          AlertDialog.Builder b = new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert);
+                          b.setTitle("退出登录");
+                          b.setMessage("是否清除当前账号登录态并回到壳页？");
+                          b.setPositiveButton("退出", new DialogInterface.OnClickListener() {
+                              @Override
+                              public void onClick(DialogInterface d, int w) {
+                                  logoutAndReset();
+                              }
+                          });
+                          b.setNegativeButton("取消", null);
+                          b.show();
+                          return true;
                       }
                   });
 
-                  state = ST_CHECKING;
-                  if (hasLoginCookie()) {
-                      loggedIn = true;
-                      state = ST_UNLOGGED;
-                      webStarted = true;
-                      webView.loadUrl("https://www.douyin.com/");
-                      applyState();
-                      injectInto(webView, "extract_avatar");
-                  } else {
-                      loggedIn = false;
-                      state = ST_UNLOGGED;
-                      applyState();
-                  }
+                  state = ST_CHECKING_LOGIN;
+                  applyState();
 
                   ui.postDelayed(new Runnable() {
                       @Override
                       public void run() {
-                          if (state == ST_LOGGING_IN && !verifying && !loginModal && hasLoginCookie()) {
-                              enterChatSilently();
-                          } else if (state == ST_ENTERING_CHAT && !chatLocked && !verifying && !loginModal) {
+                          boolean ck = hasLoginCookie();
+                          loggedIn = ck;
+                          state = ST_UNLOGGED;
+                          applyState();
+                          if (ck) {
+                              webStarted = true;
+                              webView.loadUrl("https://www.douyin.com/");
                               injectCurrent();
+                          } else {
+                              webView.loadUrl("about:blank");
                           }
-                          ui.postDelayed(this, 1600);
+                          ui.removeCallbacksAndMessages(null);
+                          tick();
                       }
-                  }, 1600);
+                  }, 180);
               }
 
               @Override
@@ -1808,49 +1974,54 @@ jobs:
               @Override
               public void onBackPressed() {
                   if (customView != null) {
-                      hideCustom();
+                      hideCustomView();
                       return;
                   }
-                  if (popupBox != null && popupBox.getVisibility() == View.VISIBLE) {
-                      if (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
-                          if (popupWebView != null) {
-                              popupWebView.evaluateJavascript(
-                                  "(function(){try{return (window.__dyBackInChat && window.__dyBackInChat()) || 'stay';}catch(e){return 'stay';}})()",
-                                  null
-                              );
-                          }
+                  if (popupBox.getVisibility() == View.VISIBLE && popupWebView != null) {
+                      if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT || state == ST_VIDEO_PLAYING) {
+                          popupWebView.evaluateJavascript(
+                              "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'stay';}catch(e){return 'stay';}})()",
+                              null
+                          );
                           return;
                       }
-                      if (popupWebView != null && popupWebView.canGoBack()) {
-                          popupWebView.goBack();
-                      } else {
-                          closePopup();
-                      }
+                      if (popupWebView.canGoBack()) popupWebView.goBack();
+                      else closePopup();
                       return;
                   }
 
-                  if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || (state == ST_ENTERING_CHAT && chatLocked)) {
-                      webView.evaluateJavascript(
-                          "(function(){try{return (window.__dyBackInChat && window.__dyBackInChat()) || 'stay';}catch(e){return 'stay';}})()",
+                  if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
+                      final WebView wv = webView;
+                      wv.evaluateJavascript(
+                          "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'stay';}catch(e){return 'stay';}})()",
                           new ValueCallback<String>() {
                               @Override
                               public void onReceiveValue(String value) {
                                   String v = value == null ? "" : value;
                                   if (v.contains("video_closed") || v.contains("to_list")) return;
+                                  long now = SystemClock.uptimeMillis();
+                                  if (now - lastBackMs < 2000) {
+                                      moveTaskToBack(true);
+                                  } else {
+                                      lastBackMs = now;
+                                      Toast.makeText(MainActivity.this, "已锁定私信界面", Toast.LENGTH_SHORT).show();
+                                  }
                               }
                           }
                       );
                       return;
                   }
 
-                  if (state == ST_LOGGING_IN) {
+                  if (state == ST_ENTERING_CHAT) {
+                      return;
+                  }
+
+                  if (state == ST_LOGGING_IN || state == ST_VERIFYING) {
                       if (verifying || loginModal) {
-                          if (webView != null) {
-                              webView.evaluateJavascript(
-                                  "(function(){try{return (window.__dyHandleLoginBack && window.__dyHandleLoginBack()) || 'stay';}catch(e){return 'stay';}})()",
-                                  null
-                              );
-                          }
+                          webView.evaluateJavascript(
+                              "(function(){try{return (window.__dyHandleLoginBack && window.__dyHandleLoginBack()) || 'stay';}catch(e){return 'stay';}})()",
+                              null
+                          );
                           return;
                       }
                       state = ST_UNLOGGED;
@@ -1858,20 +2029,14 @@ jobs:
                       return;
                   }
 
-                  if (state == ST_UNLOGGED || state == ST_CHECKING) {
-                      long now = System.currentTimeMillis();
-                      if (now - lastBackTs < 2000) {
+                  if (state == ST_UNLOGGED || state == ST_CHECKING_LOGIN) {
+                      long now = SystemClock.uptimeMillis();
+                      if (now - lastBackMs < 2000) {
                           finish();
                       } else {
-                          lastBackTs = now;
+                          lastBackMs = now;
                           Toast.makeText(this, "再按一次退出", Toast.LENGTH_SHORT).show();
                       }
-                      return;
-                  }
-
-                  if (state == ST_ENTERING_CHAT) {
-                      // 不让进入中状态直接退回首页/退出
-                      return;
                   }
               }
 
@@ -1895,7 +2060,7 @@ jobs:
               protected void onDestroy() {
                   ui.removeCallbacksAndMessages(null);
                   closePopup();
-                  hideCustom();
+                  hideCustomView();
                   super.onDestroy();
               }
           }
