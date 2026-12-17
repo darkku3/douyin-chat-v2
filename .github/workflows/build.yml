@@ -104,11 +104,8 @@ jobs:
                 '[class*="Sider"]',
                 '[class*="left-nav"]',
                 '[class*="leftNav"]',
-                '[class*="nav-bar"]',
-                '[class*="navBar"]',
                 '[class*="auxo-layout-sider"]',
-                '[class*="semi-navigation"]',
-                '[class*="left-container"]'
+                '[class*="semi-navigation"]'
               ],
               loginButtonSelectors: [
                 '[data-e2e="login-button"]',
@@ -132,11 +129,13 @@ jobs:
                 '[data-e2e="message-button"]',
                 '[aria-label*="消息"]',
                 '[aria-label*="私信"]',
+                '[title*="消息"]',
+                '[title*="私信"]',
                 'a[href*="/messages"]',
                 '[class*="message-btn"]',
                 '[class*="MessageButton"]'
               ],
-              messageContainerSelectors: [
+              messageDrawerSelectors: [
                 '[data-e2e="message-drawer"]',
                 '[class*="message-drawer"]',
                 '[class*="MessageDrawer"]',
@@ -144,14 +143,45 @@ jobs:
                 '[class*="ChatDrawer"]',
                 '[class*="im-drawer"]',
                 '[class*="ImDrawer"]',
-                '[class*="message-container"]',
-                '[class*="MessageContainer"]',
-                '[class*="chat-container"]',
-                '[class*="ChatContainer"]',
-                '[class*="conversation-list"]',
-                '[class*="session-list"]',
                 '[class*="semi-sidesheet"]',
-                '[class*="auxo-drawer"]'
+                '[class*="auxo-drawer"]',
+                '[class*="auxo-sheet"]',
+                '[class*="message-container"]',
+                '[class*="MessageContainer"]'
+              ],
+              expandButtonSelectors: [
+                '[aria-label*="展开"]',
+                '[aria-label*="全屏"]',
+                '[aria-label*="放大"]',
+                '[aria-label*="新窗口"]',
+                '[aria-label*="新页"]',
+                '[title*="展开"]',
+                '[title*="全屏"]',
+                '[title*="新窗口"]',
+                '[data-e2e*="expand"]',
+                '[data-e2e*="full"]',
+                '[data-e2e*="popout"]',
+                '[class*="expand"]',
+                '[class*="Expand"]',
+                '[class*="fullscreen"]',
+                '[class*="FullScreen"]',
+                '[class*="popout"]',
+                '[class*="Popout"]',
+                '[class*="maximize"]',
+                '[class*="Maximize"]',
+                '[class*="open-in-new"]',
+                '[class*="openInNew"]'
+              ],
+              closeButtonSelectors: [
+                '[aria-label*="关闭"]',
+                '[aria-label*="close"]',
+                '[title*="关闭"]',
+                '[data-e2e*="close"]',
+                '[class*="close-btn"]',
+                '[class*="closeBtn"]',
+                '[class*="drawer-close"]',
+                '[class*="CloseButton"]',
+                '[class*="close-icon"]'
               ],
               chatInputSelectors: [
                 'textarea',
@@ -167,26 +197,21 @@ jobs:
                 '[class*="backBtn"]',
                 '[class*="header-back"]',
                 '[class*="icon-back"]'
-              ],
-              closeDrawerSelectors: [
-                '[aria-label*="关闭"]',
-                '[data-e2e*="close"]',
-                '[class*="close-btn"]',
-                '[class*="closeBtn"]',
-                '[class*="drawer-close"]'
               ]
             };
             window.__DY_CFG = CFG;
 
             var mode = 'login';
-            var lastMsgClick = 0;
-            var lastLoginClick = 0;
-            var lastAncList = [];
-            var lastMsgRoot = null;
+            var lastActionTime = 0;
+            var lastStage = '';
             var scheduledTimer = null;
             var lastFlowState = '';
             var last404Notify = 0;
+            var lastReadyNotify = 0;
+            var lastLostNotify = 0;
             var hiddenSidebars = [];
+            var rightHeaderPadded = [];
+            var clickGuardInstalled = false;
 
             function log(m) {
               try {
@@ -217,6 +242,28 @@ jobs:
               } catch (e) {}
             }
 
+            function notifyChatReady() {
+              var now = Date.now();
+              if (now - lastReadyNotify < 1500) return;
+              lastReadyNotify = now;
+              try {
+                if (window.DyBridge && window.DyBridge.onChatReady) {
+                  window.DyBridge.onChatReady('full_chat');
+                }
+              } catch (e) {}
+            }
+
+            function notifyChatLost(stage) {
+              var now = Date.now();
+              if (now - lastLostNotify < 1500) return;
+              lastLostNotify = now;
+              try {
+                if (window.DyBridge && window.DyBridge.onChatLost) {
+                  window.DyBridge.onChatLost(stage);
+                }
+              } catch (e) {}
+            }
+
             function ensureStyle() {
               if (!document.documentElement) return null;
               var head = document.head || document.documentElement;
@@ -241,8 +288,8 @@ jobs:
                 '  padding: 0 !important;',
                 '  background: #161823 !important;',
                 '}',
-                'body.dy-chat-mode { overflow: hidden !important; }',
-                'html.dy-chat-mode .dy-sidebar-collapsed {',
+                'body.dy-locked-chat { overflow: hidden !important; }',
+                'html.dy-locked-chat .dy-sidebar-collapsed {',
                 '  display: none !important;',
                 '  visibility: hidden !important;',
                 '  width: 0 !important;',
@@ -255,55 +302,6 @@ jobs:
                 '  pointer-events: none !important;',
                 '  border: 0 !important;',
                 '}',
-                '.dy-anc-clean {',
-                '  width: 100vw !important;',
-                '  max-width: 100vw !important;',
-                '  height: 100% !important;',
-                '  max-height: 100% !important;',
-                '  margin: 0 !important;',
-                '  padding: 0 !important;',
-                '  left: 0 !important;',
-                '  right: 0 !important;',
-                '  transform: none !important;',
-                '  filter: none !important;',
-                '  perspective: none !important;',
-                '  contain: none !important;',
-                '  box-sizing: border-box !important;',
-                '}',
-                '.dy-chat-root-fixed {',
-                '  position: fixed !important;',
-                '  top: 0 !important;',
-                '  left: 0 !important;',
-                '  right: 0 !important;',
-                '  bottom: 0 !important;',
-                '  width: 100vw !important;',
-                '  max-width: 100vw !important;',
-                '  height: 100vh !important;',
-                '  max-height: 100vh !important;',
-                '  height: 100dvh !important;',
-                '  max-height: 100dvh !important;',
-                '  margin: 0 !important;',
-                '  padding: 0 !important;',
-                '  transform: none !important;',
-                '  z-index: 2147483000 !important;',
-                '  background: #161823 !important;',
-                '  box-sizing: border-box !important;',
-                '  overflow: hidden !important;',
-                '}',
-                '.dy-inner-fix {',
-                '  left: 0 !important;',
-                '  margin-left: 0 !important;',
-                '  padding-left: 0 !important;',
-                '  transform: none !important;',
-                '}',
-                '.dy-inner-fill {',
-                '  width: 100% !important;',
-                '  max-width: 100vw !important;',
-                '  min-width: 0 !important;',
-                '  flex: 1 1 auto !important;',
-                '  box-sizing: border-box !important;',
-                '}',
-                '.dy-login-boost { z-index: 2147483000 !important; }',
                 'iframe { visibility: visible !important; opacity: 1 !important; }'
               ].join('\n');
               if (st.textContent !== css) st.textContent = css;
@@ -313,7 +311,7 @@ jobs:
             function isVisible(el) {
               if (!el) return false;
               var r = el.getBoundingClientRect();
-              if (r.width < 8 || r.height < 8) return false;
+              if (r.width < 6 || r.height < 6) return false;
               var cs = getComputedStyle(el);
               return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05;
             }
@@ -335,45 +333,6 @@ jobs:
               return false;
             }
 
-            function isChatContainer(el) {
-              if (!el) return false;
-              try {
-                if (el.closest && el.closest(
-                  '[data-e2e="message-drawer"], [class*="message-drawer"], [class*="MessageDrawer"], ' +
-                  '[class*="chat-drawer"], [class*="ChatDrawer"], [class*="im-drawer"], [class*="ImDrawer"], ' +
-                  '[class*="message-container"], [class*="MessageContainer"], ' +
-                  '[class*="chat-container"], [class*="ChatContainer"], ' +
-                  '[class*="conversation-list"], [class*="session-list"], ' +
-                  '[class*="semi-sidesheet"], [class*="auxo-drawer"]'
-                )) return true;
-              } catch (e) {}
-              return false;
-            }
-
-            function containsProtected(el) {
-              if (!el || !el.querySelector) return false;
-              try {
-                return !!el.querySelector(
-                  '[role="dialog"], iframe, ' +
-                  '[class*="verify"], [class*="captcha"], [class*="face"], [class*="identity"], ' +
-                  '[class*="login-modal"], [class*="loginModal"], [class*="login-panel"], ' +
-                  '[class*="semi-modal"], [class*="auxo-modal"], ' +
-                  '[class*="message-drawer"], [class*="chat-drawer"], [class*="message-container"], [class*="chat-container"]'
-                );
-              } catch (e) {
-                return false;
-              }
-            }
-
-            function hideEl(el) {
-              if (!el) return;
-              if (el === document.body || el === document.documentElement) return;
-              if (isVerifyElement(el)) return;
-              if (isChatContainer(el)) return;
-              if (containsProtected(el)) return;
-              el.classList.add('dy-hidden');
-            }
-
             function isVerificationUrl(href) {
               if (!href) return false;
               return /(verify|captcha|challenge|face|identity|security|second|risk|sso|passport|auth)/i.test(href);
@@ -382,7 +341,6 @@ jobs:
             function isVerifying() {
               var href = (location.href || '').toLowerCase();
               if (isVerificationUrl(href)) return true;
-
               var bodyText = (document.body && document.body.innerText) || '';
               var verifyTexts = [
                 '人脸验证', '人脸核验', '活体检测', '请正对屏幕',
@@ -393,34 +351,15 @@ jobs:
               for (var i = 0; i < verifyTexts.length; i++) {
                 if (bodyText.indexOf(verifyTexts[i]) >= 0) return true;
               }
-
-              var iframes = document.querySelectorAll('iframe');
-              for (var j = 0; j < iframes.length; j++) {
-                var src = (iframes[j].getAttribute('src') || '').toLowerCase();
-                if (isVisible(iframes[j]) && /(verify|captcha|face|identity|challenge|security|auth|passport)/i.test(src)) {
-                  return true;
-                }
-              }
-
               var containers = document.querySelectorAll(
                 '[class*="verify"], [class*="Verify"], [class*="captcha"], [class*="Captcha"], ' +
-                '[class*="face"], [class*="Face"], [class*="identity"], [class*="Identity"], ' +
-                '[class*="challenge"], [class*="security"]'
+                '[class*="face"], [class*="Face"], [class*="identity"], [class*="Identity"]'
               );
               for (var k = 0; k < containers.length; k++) {
                 if (isVisible(containers[k])) {
                   var kr = containers[k].getBoundingClientRect();
-                  if (kr.width > 100 && kr.height > 80) return true;
+                  if (kr.width > 120 && kr.height > 90) return true;
                 }
-              }
-
-              var videos = document.querySelectorAll('video');
-              for (var v = 0; v < videos.length; v++) {
-                var vid = videos[v];
-                if (!isVisible(vid)) continue;
-                if (vid.closest && vid.closest('[data-e2e="feed"], [data-e2e="scroll-list"]')) continue;
-                var vr = vid.getBoundingClientRect();
-                if (vr.width > 100 && vr.height > 100 && !isChatContainer(vid)) return true;
               }
               return false;
             }
@@ -430,8 +369,7 @@ jobs:
               if (bodyText.indexOf('扫码登录') >= 0 ||
                   bodyText.indexOf('验证码登录') >= 0 ||
                   bodyText.indexOf('手机号登录') >= 0 ||
-                  bodyText.indexOf('密码登录') >= 0 ||
-                  bodyText.indexOf('登录抖音') >= 0) {
+                  bodyText.indexOf('密码登录') >= 0) {
                 return true;
               }
               for (var i = 0; i < CFG.loginDialogSelectors.length; i++) {
@@ -444,26 +382,42 @@ jobs:
                   }
                 }
               }
-              var iframes = document.querySelectorAll('iframe');
-              for (var k = 0; k < iframes.length; k++) {
-                var src = (iframes[k].getAttribute('src') || '').toLowerCase();
-                if (isVisible(iframes[k]) && /(login|passport|sso|auth)/i.test(src)) return true;
-              }
               return false;
             }
 
             function is404Page() {
               var t = (document.body && document.body.innerText) || '';
-              if (t.indexOf('页面不见啦') >= 0 || t.indexOf('页面不存在') >= 0) return true;
-              return false;
+              return t.indexOf('页面不见啦') >= 0 || t.indexOf('页面不存在') >= 0;
+            }
+
+            function tryClick(el) {
+              if (!el) return false;
+              try {
+                var r = el.getBoundingClientRect();
+                var cx = r.left + r.width / 2;
+                var cy = r.top + r.height / 2;
+                var opt = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, view: window };
+                if (typeof PointerEvent !== 'undefined') {
+                  el.dispatchEvent(new PointerEvent('pointerdown', opt));
+                }
+                el.dispatchEvent(new MouseEvent('mousedown', opt));
+                if (typeof PointerEvent !== 'undefined') {
+                  el.dispatchEvent(new PointerEvent('pointerup', opt));
+                }
+                el.dispatchEvent(new MouseEvent('mouseup', opt));
+                el.dispatchEvent(new MouseEvent('click', opt));
+              } catch (e) {}
+              try {
+                el.click();
+              } catch (e) {}
+              return true;
             }
 
             function findLoginEntry() {
               for (var i = 0; i < CFG.loginButtonSelectors.length; i++) {
                 var list = document.querySelectorAll(CFG.loginButtonSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
-                  var el = list[j];
-                  if (isVisible(el)) return el;
+                  if (isVisible(list[j])) return list[j];
                 }
               }
               var els = document.querySelectorAll('button, div, span, a');
@@ -478,49 +432,6 @@ jobs:
                 }
               }
               return null;
-            }
-
-            function findMessageEntry() {
-              for (var i = 0; i < CFG.messageEntrySelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.messageEntrySelectors[i]);
-                for (var j = 0; j < list.length; j++) {
-                  var el = list[j];
-                  if (isVisible(el)) return el;
-                }
-              }
-              var els = document.querySelectorAll('button, div, span, a');
-              for (var k = 0; k < els.length; k++) {
-                var e2 = els[k];
-                if (e2.children.length <= 1 && isVisible(e2)) {
-                  var t = (e2.innerText || '').trim();
-                  if (t === '消息' || t === '私信') {
-                    var r = e2.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) return e2;
-                  }
-                }
-              }
-              return null;
-            }
-
-            function tryClick(el) {
-              if (!el) return;
-              try { el.focus(); } catch (e) {}
-              try {
-                var r = el.getBoundingClientRect();
-                var cx = r.left + r.width / 2;
-                var cy = r.top + r.height / 2;
-                var pDown = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, view: window };
-                if (typeof PointerEvent !== 'undefined') {
-                  el.dispatchEvent(new PointerEvent('pointerdown', pDown));
-                }
-                el.dispatchEvent(new MouseEvent('mousedown', pDown));
-                if (typeof PointerEvent !== 'undefined') {
-                  el.dispatchEvent(new PointerEvent('pointerup', pDown));
-                }
-                el.dispatchEvent(new MouseEvent('mouseup', pDown));
-                el.dispatchEvent(new MouseEvent('click', pDown));
-              } catch (e) {}
-              try { el.click(); } catch (e) {}
             }
 
             function findChatInput() {
@@ -550,115 +461,242 @@ jobs:
               return null;
             }
 
-            function findMessageRoot(chatInput) {
-              if (chatInput) {
-                var cur = chatInput;
-                var best = null;
-                while (cur && cur !== document.body) {
-                  if (cur.tagName === 'MAIN') break;
-                  var r = cur.getBoundingClientRect();
-                  var txt = cur.innerText || '';
-                  if (isVisible(cur) && r.width >= Math.min(240, window.innerWidth * 0.4) && r.height >= 180) {
-                    if (!(txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0)) {
-                      best = cur;
-                      var cs = getComputedStyle(cur);
-                      if (cs.position === 'fixed' || cs.position === 'absolute' || /drawer|sheet|modal|container/i.test(String(cur.className || ''))) {
-                        break;
-                      }
-                    }
-                  }
-                  cur = cur.parentElement;
-                }
-                if (best) return best;
-              }
-              for (var i = 0; i < CFG.messageContainerSelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.messageContainerSelectors[i]);
+            function findMessageEntry() {
+              for (var i = 0; i < CFG.messageEntrySelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.messageEntrySelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
-                  if (!isVisible(el)) continue;
-                  var r2 = el.getBoundingClientRect();
-                  var t2 = el.innerText || '';
-                  if (r2.width >= 220 && r2.height >= Math.min(200, window.innerHeight * 0.3) &&
-                      !(t2.indexOf('精选') >= 0 && t2.indexOf('推荐') >= 0 && t2.indexOf('小游戏') >= 0)) {
-                    return el;
+                  if (isVisible(el)) {
+                    var r = el.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0) return el;
+                  }
+                }
+              }
+              var els = document.querySelectorAll('button, div, span, a');
+              for (var k = 0; k < els.length; k++) {
+                var e2 = els[k];
+                if (e2.children.length <= 1 && isVisible(e2)) {
+                  var t = (e2.innerText || '').trim();
+                  if (t === '消息' || t === '私信') {
+                    var r2 = e2.getBoundingClientRect();
+                    if (r2.width > 0 && r2.height > 0 && r2.top < 180 && r2.left > window.innerWidth * 0.35) {
+                      return e2;
+                    }
                   }
                 }
               }
               return null;
             }
 
-            function hideMainFeedOnly() {
-              for (var i = 0; i < CFG.feedSelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.feedSelectors[i]);
+            function findHalfDrawer() {
+              for (var i = 0; i < CFG.messageDrawerSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.messageDrawerSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
-                  if (isChatContainer(el) || isVerifyElement(el) || containsProtected(el)) continue;
-                  hideEl(el);
+                  if (!isVisible(el)) continue;
+                  var r = el.getBoundingClientRect();
+                  if (r.width >= 220 && r.width <= window.innerWidth * 0.78 && r.height >= window.innerHeight * 0.5) {
+                    return el;
+                  }
                 }
               }
+              var cands = document.querySelectorAll('div, section, aside');
+              for (var k = 0; k < cands.length; k++) {
+                var c = cands[k];
+                if (!isVisible(c)) continue;
+                var cr = c.getBoundingClientRect();
+                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.78 &&
+                    cr.height >= window.innerHeight * 0.55 && cr.right >= window.innerWidth - 40 && cr.left > 60) {
+                  var txt = c.innerText || '';
+                  if (txt.indexOf('消息') >= 0 && (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 || c.querySelector('[class*="conversation"],[class*="session"]'))) {
+                    return c;
+                  }
+                }
+              }
+              return null;
+            }
+
+            function isFullChatView() {
+              var chatInput = findChatInput();
+              var homeNavVisible = false;
+              var navNodes = document.querySelectorAll('span, div, a');
+              for (var i = 0; i < navNodes.length; i++) {
+                var n = navNodes[i];
+                if (n.children.length !== 0) continue;
+                var t = (n.innerText || '').trim();
+                if (t === '精选' || t === '小游戏' || t === '短剧') {
+                  if (isVisible(n)) {
+                    var nr = n.getBoundingClientRect();
+                    if (nr.left < 160 && nr.width < 160) {
+                      homeNavVisible = true;
+                      break;
+                    }
+                  }
+                }
+              }
+              if (chatInput) {
+                var panel = chatInput;
+                while (panel && panel !== document.body) {
+                  var pr = panel.getBoundingClientRect();
+                  if (pr.width >= window.innerWidth * 0.78 && pr.height >= window.innerHeight * 0.55) {
+                    return true;
+                  }
+                  panel = panel.parentElement;
+                }
+                if (!homeNavVisible) return true;
+              }
+              var drawers = document.querySelectorAll(
+                '[data-e2e="message-drawer"], [class*="message-drawer"], [class*="MessageDrawer"], ' +
+                '[class*="chat-container"], [class*="ChatContainer"], [class*="message-container"], [class*="MessageContainer"], ' +
+                '[class*="semi-sidesheet"], [class*="auxo-drawer"], [class*="auxo-sheet"]'
+              );
+              for (var d = 0; d < drawers.length; d++) {
+                var de = drawers[d];
+                if (!isVisible(de)) continue;
+                var dr = de.getBoundingClientRect();
+                if (dr.width >= window.innerWidth * 0.82 && dr.height >= window.innerHeight * 0.6) {
+                  var dt = de.innerText || '';
+                  if (dt.indexOf('消息') >= 0 || dt.indexOf('发送') >= 0 || de.querySelector('textarea,[contenteditable="true"]')) {
+                    return true;
+                  }
+                }
+              }
+              if (!homeNavVisible && !document.querySelector('[data-e2e="feed"]')) {
+                var searchMsg = document.querySelector('input[placeholder*="搜索"]');
+                if (searchMsg && isVisible(searchMsg)) {
+                  var bodyTxt = (document.body && document.body.innerText) || '';
+                  if (bodyTxt.indexOf('消息') >= 0 && bodyTxt.indexOf('精选') < 0) {
+                    return true;
+                  }
+                }
+              }
+              return false;
+            }
+
+            function findExpandButton(drawer) {
+              if (!drawer) return null;
+              var scope = drawer;
+              for (var i = 0; i < CFG.expandButtonSelectors.length; i++) {
+                var list = scope.querySelectorAll(CFG.expandButtonSelectors[i]);
+                for (var j = 0; j < list.length; j++) {
+                  var el = list[j];
+                  if (!isVisible(el)) continue;
+                  var r = el.getBoundingClientRect();
+                  if (r.top <= drawer.getBoundingClientRect().top + 110) return el;
+                }
+              }
+              var closeBtn = null;
+              for (var c = 0; c < CFG.closeButtonSelectors.length; c++) {
+                var clist = scope.querySelectorAll(CFG.closeButtonSelectors[c]);
+                for (var m = 0; m < clist.length; m++) {
+                  var ce = clist[m];
+                  if (isVisible(ce)) {
+                    var cr = ce.getBoundingClientRect();
+                    if (cr.top <= drawer.getBoundingClientRect().top + 110) {
+                      closeBtn = ce;
+                      break;
+                    }
+                  }
+                }
+                if (closeBtn) break;
+              }
+              if (!closeBtn) {
+                var txtCands = scope.querySelectorAll('button, span, div, svg');
+                for (var t = 0; t < txtCands.length; t++) {
+                  var tc = txtCands[t];
+                  if (!isVisible(tc)) continue;
+                  var tt = (tc.innerText || '').trim();
+                  if ((tt === '×' || tt === '✕' || tt === 'X') && tc.getBoundingClientRect().top <= drawer.getBoundingClientRect().top + 110) {
+                    closeBtn = tc;
+                    break;
+                  }
+                }
+              }
+              if (closeBtn) {
+                var prev = closeBtn.previousElementSibling;
+                while (prev) {
+                  if (isVisible(prev)) {
+                    var pr = prev.getBoundingClientRect();
+                    if (pr.width >= 12 && pr.width <= 64 && pr.height >= 12 && pr.height <= 64) {
+                      return prev;
+                    }
+                    var innerBtn = prev.querySelector('button, [role="button"], svg');
+                    if (innerBtn && isVisible(innerBtn)) return innerBtn;
+                  }
+                  prev = prev.previousElementSibling;
+                }
+                var p2 = closeBtn.parentElement;
+                if (p2) {
+                  var kids = p2.children;
+                  for (var k = 0; k < kids.length; k++) {
+                    if (kids[k] === closeBtn && k > 0) {
+                      var prevSib = kids[k - 1];
+                      if (isVisible(prevSib)) return prevSib;
+                    }
+                  }
+                }
+              }
+              var head = scope.querySelector('[class*="header"], [class*="Header"], [class*="title"], [class*="Title"]');
+              if (head) {
+                var btns = head.querySelectorAll('button, [role="button"], svg, [class*="icon"]');
+                var visBtns = [];
+                for (var b = 0; b < btns.length; b++) {
+                  if (isVisible(btns[b])) visBtns.push(btns[b]);
+                }
+                if (visBtns.length >= 2) return visBtns[visBtns.length - 2];
+              }
+              return null;
             }
 
             function collapseSidebarElement(el) {
               if (!el) return;
               if (el === document.body || el === document.documentElement) return;
-              if (isChatContainer(el) || isVerifyElement(el)) return;
-              if (lastMsgRoot && (el === lastMsgRoot || el.contains(lastMsgRoot) || lastMsgRoot.contains(el))) return;
+              if (isVerifyElement(el)) return;
               el.classList.add('dy-sidebar-collapsed');
               if (hiddenSidebars.indexOf(el) < 0) hiddenSidebars.push(el);
             }
 
             function restoreSidebars() {
               for (var i = 0; i < hiddenSidebars.length; i++) {
-                if (hiddenSidebars[i]) {
-                  hiddenSidebars[i].classList.remove('dy-sidebar-collapsed');
-                }
+                if (hiddenSidebars[i]) hiddenSidebars[i].classList.remove('dy-sidebar-collapsed');
               }
               hiddenSidebars = [];
             }
 
-            function hideLeftSidebarAndFeed(keepRoot) {
-              hideMainFeedOnly();
-
-              for (var s = 0; s < CFG.sidebarSelectors.length; s++) {
-                var list = document.querySelectorAll(CFG.sidebarSelectors[s]);
+            function hideHomeFeedAndLeftNav() {
+              for (var i = 0; i < CFG.feedSelectors.length; i++) {
+                var list = document.querySelectorAll(CFG.feedSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
-                  if (keepRoot && (el === keepRoot || el.contains(keepRoot) || keepRoot.contains(el))) continue;
-                  if (isChatContainer(el) || isVerifyElement(el)) continue;
-                  var r = el.getBoundingClientRect();
-                  var txt = el.innerText || '';
-                  if (r.width > 0 && r.width <= Math.max(260, window.innerWidth * 0.35) &&
-                      (r.left <= 30 || /left|side|nav|sider/i.test(String(el.className || '')))) {
-                    collapseSidebarElement(el);
-                  } else if (txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0) {
-                    collapseSidebarElement(el);
-                  }
+                  if (isVerifyElement(el)) continue;
+                  el.classList.add('dy-hidden');
                 }
               }
 
               var all = document.querySelectorAll('div, nav, aside, span, a');
               for (var a = 0; a < all.length; a++) {
                 var node = all[a];
-                if (keepRoot && (node === keepRoot || node.contains(keepRoot) || keepRoot.contains(node))) continue;
                 if (node.children.length !== 0 || !node.innerText) continue;
                 var label = node.innerText.trim();
                 if (CFG.navLabels.indexOf(label) < 0) continue;
                 var p = node;
                 for (var depth = 0; depth < 5 && p && p !== document.body; depth++) {
-                  if (keepRoot && (p === keepRoot || p.contains(keepRoot) || keepRoot.contains(p))) break;
-                  if (isChatContainer(p) || isVerifyElement(p)) break;
+                  if (isVerifyElement(p)) break;
                   var pr = p.getBoundingClientRect();
                   var pcs = getComputedStyle(p);
+                  var ptxt = p.innerText || '';
                   if (pr.width > 0 && pr.width <= 220 && pr.height >= 160 &&
+                      ptxt.indexOf('消息') < 0 && ptxt.indexOf('发送消息') < 0 &&
                       (pr.left <= 40 || pcs.position === 'fixed' || pcs.position === 'sticky' || pcs.position === 'absolute' || depth >= 2)) {
                     collapseSidebarElement(p);
                     if (p.parentElement && p.parentElement !== document.body) {
-                      var pp = p.parentElement.getBoundingClientRect();
-                      var pcs2 = getComputedStyle(p.parentElement);
-                      if (pp.width <= 260 && (pcs2.display.indexOf('flex') >= 0 || pcs2.display.indexOf('grid') >= 0)) {
-                        if (!keepRoot || !p.parentElement.contains(keepRoot)) {
-                          collapseSidebarElement(p.parentElement);
-                        }
+                      var pp = p.parentElement;
+                      var pptxt = pp.innerText || '';
+                      var ppr = pp.getBoundingClientRect();
+                      var ppcs = getComputedStyle(pp);
+                      if (ppr.width <= 260 && pptxt.indexOf('消息') < 0 &&
+                          (ppcs.display.indexOf('flex') >= 0 || ppcs.display.indexOf('grid') >= 0)) {
+                        collapseSidebarElement(pp);
                       }
                     }
                     break;
@@ -667,30 +705,36 @@ jobs:
                 }
               }
 
-              var handles = document.querySelectorAll(
-                '[class*="collapse"], [class*="expand"], [class*="sider-trigger"], [class*="nav-trigger"], [class*="left-handle"]'
-              );
-              for (var h = 0; h < handles.length; h++) {
-                var he = handles[h];
-                if (keepRoot && (he === keepRoot || he.contains(keepRoot) || keepRoot.contains(he))) continue;
-                if (isChatContainer(he) || isVerifyElement(he)) continue;
-                var hr = he.getBoundingClientRect();
-                if (hr.width > 0 && hr.width <= 80 && hr.left <= 40) {
-                  collapseSidebarElement(he);
+              for (var s = 0; s < CFG.sidebarSelectors.length; s++) {
+                var slist = document.querySelectorAll(CFG.sidebarSelectors[s]);
+                for (var sj = 0; sj < slist.length; sj++) {
+                  var se = slist[sj];
+                  if (isVerifyElement(se)) continue;
+                  var sr = se.getBoundingClientRect();
+                  var stxt = se.innerText || '';
+                  if (stxt.indexOf('消息') >= 0 && (stxt.indexOf('发送消息') >= 0 || se.querySelector('textarea,[contenteditable="true"]'))) {
+                    continue;
+                  }
+                  if (sr.width > 0 && sr.width <= Math.max(260, window.innerWidth * 0.35) &&
+                      (stxt.indexOf('精选') >= 0 || stxt.indexOf('推荐') >= 0 || stxt.indexOf('小游戏') >= 0)) {
+                    collapseSidebarElement(se);
+                  }
                 }
               }
 
               var searchInputs = document.querySelectorAll('input[placeholder*="搜索"], [data-e2e="searchbar"]');
               for (var si = 0; si < searchInputs.length; si++) {
                 var sEl = searchInputs[si];
-                if (keepRoot && (sEl === keepRoot || keepRoot.contains(sEl) || sEl.contains(keepRoot))) continue;
+                if (isVerifyElement(sEl)) continue;
+                if (sEl.closest && sEl.closest('[class*="message"],[class*="Message"],[class*="chat"],[class*="Chat"],[class*="conversation"]')) continue;
                 var sp = sEl;
                 for (var d2 = 0; d2 < 4 && sp && sp !== document.body; d2++) {
-                  if (keepRoot && (sp === keepRoot || sp.contains(keepRoot) || keepRoot.contains(sp))) break;
-                  if (isChatContainer(sp) || isVerifyElement(sp)) break;
-                  var sr = sp.getBoundingClientRect();
-                  if (sr.height > 24 && sr.height <= 130 && sr.width >= window.innerWidth * 0.45) {
-                    hideEl(sp);
+                  if (isVerifyElement(sp)) break;
+                  var srt = sp.getBoundingClientRect();
+                  var spt = sp.innerText || '';
+                  if (spt.indexOf('消息') >= 0) break;
+                  if (srt.height > 24 && srt.height <= 130 && srt.width >= window.innerWidth * 0.45) {
+                    sp.classList.add('dy-hidden');
                     break;
                   }
                   sp = sp.parentElement;
@@ -698,89 +742,98 @@ jobs:
               }
             }
 
-            function clearOldFullscreen() {
-              if (lastMsgRoot) {
-                lastMsgRoot.classList.remove('dy-chat-root-fixed');
-                lastMsgRoot.classList.remove('dy-inner-fill');
+            function padRightChatHeaderForSettings() {
+              for (var i = 0; i < rightHeaderPadded.length; i++) {
+                if (rightHeaderPadded[i]) rightHeaderPadded[i].style.removeProperty('padding-right');
               }
-              for (var i = 0; i < lastAncList.length; i++) {
-                if (lastAncList[i]) lastAncList[i].classList.remove('dy-anc-clean');
-              }
-              lastAncList = [];
-            }
-
-            function applyChatFullscreen(root) {
-              if (!root) return;
-              if (document.body) document.body.classList.add('dy-chat-mode');
-              if (document.documentElement) document.documentElement.classList.add('dy-chat-mode');
-
-              lastMsgRoot = root;
-              root.classList.add('dy-chat-root-fixed');
-
-              var anc = root.parentElement;
-              while (anc && anc !== document.body && anc !== document.documentElement) {
-                anc.classList.add('dy-anc-clean');
-                lastAncList.push(anc);
-                anc = anc.parentElement;
-              }
-
-              var inner = root.querySelectorAll('div, section, main');
-              for (var i = 0; i < inner.length; i++) {
-                var el = inner[i];
-                var r = el.getBoundingClientRect();
-                var cs = getComputedStyle(el);
-                if (r.left < 0 || parseFloat(cs.marginLeft || '0') < 0) {
-                  el.classList.add('dy-inner-fix');
-                }
-                if (r.height > window.innerHeight * 0.35) {
-                  var cls = String(el.className || '');
-                  var isPanel = /drawer|Drawer|sidesheet|Sidesheet|message|Message|chat|Chat|conversation|Conversation|session|Session|container|Container/i.test(cls);
-                  if (isPanel && r.width < window.innerWidth * 0.92 && el.parentElement === root) {
-                    el.classList.add('dy-inner-fill');
-                  } else if (isPanel && r.width < window.innerWidth * 0.92 && cs.position === 'fixed') {
-                    el.classList.add('dy-inner-fill');
+              rightHeaderPadded = [];
+              if (!isFullChatView()) return;
+              var headers = document.querySelectorAll('header, div');
+              for (var h = 0; h < headers.length; h++) {
+                var he = headers[h];
+                if (!isVisible(he)) continue;
+                var hr = he.getBoundingClientRect();
+                if (hr.top <= 80 && hr.height > 30 && hr.height <= 90 && hr.left >= window.innerWidth * 0.35 && hr.width >= 180) {
+                  var ht = he.innerText || '';
+                  if (ht.length < 60 && !he.querySelector('input[placeholder*="搜索"]')) {
+                    he.style.setProperty('padding-right', '44px', 'important');
+                    rightHeaderPadded.push(he);
+                    break;
                   }
                 }
               }
+            }
 
-              hideLeftSidebarAndFeed(root);
+            function installCloseGuard() {
+              if (clickGuardInstalled) return;
+              clickGuardInstalled = true;
+              document.addEventListener('click', function (e) {
+                if (mode !== 'chat') return;
+                if (!isFullChatView()) return;
+                var target = e.target;
+                if (!target) return;
+                if (target.closest && target.closest('[role="dialog"], [class*="video"], [class*="Video"], [class*="player"], [class*="Player"], [class*="modal"]')) {
+                  return;
+                }
+                var r = target.getBoundingClientRect ? target.getBoundingClientRect() : { top: 999 };
+                if (r.top > 140) return;
+                var aria = (target.getAttribute && (target.getAttribute('aria-label') || target.getAttribute('title'))) || '';
+                var txt = (target.innerText || '').trim();
+                var cls = String(target.className || '');
+                var isTopClose = aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0 ||
+                                  txt === '×' || txt === '✕' || txt === 'X' ||
+                                  /close-btn|closeBtn|drawer-close|CloseButton/i.test(cls);
+                if (isTopClose) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  log('blocked top close button');
+                }
+              }, true);
+            }
+
+            function clearLockedStyles() {
+              if (document.body) {
+                document.body.classList.remove('dy-locked-chat');
+              }
+              if (document.documentElement) {
+                document.documentElement.classList.remove('dy-locked-chat');
+              }
+              restoreSidebars();
+              for (var i = 0; i < rightHeaderPadded.length; i++) {
+                if (rightHeaderPadded[i]) rightHeaderPadded[i].style.removeProperty('padding-right');
+              }
+              rightHeaderPadded = [];
             }
 
             function applyLoginMode() {
               ensureStyle();
-              if (document.body) document.body.classList.remove('dy-chat-mode');
-              if (document.documentElement) document.documentElement.classList.remove('dy-chat-mode');
-              restoreSidebars();
-              clearOldFullscreen();
-              lastMsgRoot = null;
-
+              clearLockedStyles();
               if (is404Page()) {
                 notify404();
                 return;
               }
-
-              var verifying = isVerifying();
-              var modal = isLoginModalOpen();
-
-              if (verifying) {
+              if (isVerifying()) {
                 notifyFlow('verifying');
-                hideMainFeedOnly();
+                for (var i = 0; i < CFG.feedSelectors.length; i++) {
+                  var flist = document.querySelectorAll(CFG.feedSelectors[i]);
+                  for (var j = 0; j < flist.length; j++) flist[j].classList.add('dy-hidden');
+                }
                 return;
               }
-              if (modal) {
+              if (isLoginModalOpen()) {
                 notifyFlow('login_popup');
-                hideMainFeedOnly();
                 return;
               }
-
               notifyFlow('idle');
-              hideMainFeedOnly();
-
+              for (var k = 0; k < CFG.feedSelectors.length; k++) {
+                var flist2 = document.querySelectorAll(CFG.feedSelectors[k]);
+                for (var m = 0; m < flist2.length; m++) flist2[m].classList.add('dy-hidden');
+              }
               var now = Date.now();
-              if (now - lastLoginClick > 2500) {
+              if (now - lastActionTime > 2500) {
                 var btn = findLoginEntry();
                 if (btn) {
-                  lastLoginClick = now;
+                  lastActionTime = now;
                   tryClick(btn);
                 }
               }
@@ -788,46 +841,8 @@ jobs:
 
             function applyChatMode() {
               ensureStyle();
-              if (is404Page()) {
-                notify404();
-                return;
-              }
+              installCloseGuard();
 
-              var chatInput = findChatInput();
-              var root = findMessageRoot(chatInput);
-
-              if (!root) {
-                if (document.body) document.body.classList.remove('dy-chat-mode');
-                if (document.documentElement) document.documentElement.classList.remove('dy-chat-mode');
-                restoreSidebars();
-                clearOldFullscreen();
-                lastMsgRoot = null;
-                hideMainFeedOnly();
-
-                var now = Date.now();
-                if (now - lastMsgClick > 1800) {
-                  var entry = findMessageEntry();
-                  if (entry) {
-                    lastMsgClick = now;
-                    tryClick(entry);
-                  }
-                }
-                return;
-              }
-
-              if (lastMsgRoot && lastMsgRoot !== root) {
-                lastMsgRoot.classList.remove('dy-chat-root-fixed');
-                for (var a = 0; a < lastAncList.length; a++) {
-                  if (lastAncList[a]) lastAncList[a].classList.remove('dy-anc-clean');
-                }
-                lastAncList = [];
-              }
-
-              applyChatFullscreen(root);
-              log('chat fullscreen applied');
-            }
-
-            function notifyLoginIfNeeded() {
               if (isVerifying()) {
                 notifyFlow('verifying');
                 return;
@@ -836,28 +851,61 @@ jobs:
                 notifyFlow('login_popup');
                 return;
               }
-              notifyFlow('idle');
+              if (is404Page()) {
+                notify404();
+                notifyChatLost('404');
+                return;
+              }
 
-              if (mode === 'login') {
-                var hasAvatar = false;
-                var avatars = document.querySelectorAll('[data-e2e="user-avatar"], [class*="avatar"]');
-                for (var i = 0; i < avatars.length; i++) {
-                  if (isVisible(avatars[i])) {
-                    hasAvatar = true;
-                    break;
+              if (isFullChatView()) {
+                if (lastStage !== 'full_chat') {
+                  lastStage = 'full_chat';
+                  log('reached full chat view');
+                }
+                if (document.body) document.body.classList.add('dy-locked-chat');
+                if (document.documentElement) document.documentElement.classList.add('dy-locked-chat');
+                hideHomeFeedAndLeftNav();
+                padRightChatHeaderForSettings();
+                notifyChatReady();
+                return;
+              }
+
+              if (document.body) document.body.classList.remove('dy-locked-chat');
+              if (document.documentElement) document.documentElement.classList.remove('dy-locked-chat');
+              if (lastStage === 'full_chat') {
+                notifyChatLost('left_full_chat');
+              }
+
+              hideHomeFeedAndLeftNav();
+
+              var drawer = findHalfDrawer();
+              var now = Date.now();
+              if (drawer) {
+                if (lastStage !== 'drawer_open') {
+                  lastStage = 'drawer_open';
+                  log('drawer open detected');
+                }
+                if (now - lastActionTime > 1200) {
+                  var exp = findExpandButton(drawer);
+                  if (exp) {
+                    lastActionTime = now;
+                    log('click expand button');
+                    tryClick(exp);
                   }
                 }
-                var hasLoginBtn = !!findLoginEntry();
-                var href = (location.href || '').toLowerCase();
-                var onAuthUrl = href.indexOf('verify') >= 0 || href.indexOf('captcha') >= 0 ||
-                                href.indexOf('login') >= 0 || href.indexOf('passport') >= 0 ||
-                                href.indexOf('sso') >= 0;
-                if (hasAvatar && !hasLoginBtn && !onAuthUrl) {
-                  try {
-                    if (window.DyBridge && window.DyBridge.onLoginStateChanged) {
-                      window.DyBridge.onLoginStateChanged(true, 'dom_verified');
-                    }
-                  } catch (e) {}
+                return;
+              }
+
+              if (lastStage !== 'home') {
+                lastStage = 'home';
+                log('home stage');
+              }
+              if (now - lastActionTime > 1500) {
+                var msgBtn = findMessageEntry();
+                if (msgBtn) {
+                  lastActionTime = now;
+                  log('click home message button');
+                  tryClick(msgBtn);
                 }
               }
             }
@@ -865,101 +913,62 @@ jobs:
             function apply() {
               if (!document.documentElement) return;
               ensureStyle();
-              if (mode === 'login') {
-                applyLoginMode();
-              } else if (mode === 'chat') {
+              if (mode === 'chat') {
                 applyChatMode();
+              } else {
+                applyLoginMode();
               }
-              notifyLoginIfNeeded();
             }
 
             window.__dySetMode = function (m) {
               mode = (m === 'chat') ? 'chat' : 'login';
+              lastStage = '';
+              lastActionTime = 0;
               apply();
             };
 
             window.__dyApplyNow = apply;
 
             window.__dyOpenMessages = function () {
-              if (is404Page()) {
-                notify404();
-                return '404';
-              }
-              if (isVerifying() || isLoginModalOpen()) {
-                return 'blocked';
-              }
-              var chatInput = findChatInput();
-              var root = findMessageRoot(chatInput);
-              if (root) {
-                applyChatFullscreen(root);
-                return 'already_open';
-              }
-              var now = Date.now();
-              if (now - lastMsgClick < 1200) return 'throttled';
-              var entry = findMessageEntry();
-              if (entry) {
-                lastMsgClick = now;
-                tryClick(entry);
-                return 'clicked';
-              }
-              return 'waiting';
+              mode = 'chat';
+              lastStage = '';
+              lastActionTime = 0;
+              apply();
+              return 'started';
             };
 
-            window.__dyHandleBack = function () {
-              if (isVerifying()) {
-                var closers = document.querySelectorAll('[aria-label*="关闭"], [class*="close"], [class*="Close"], [data-e2e="close"]');
-                for (var ci = 0; ci < closers.length; ci++) {
-                  if (isVisible(closers[ci])) {
-                    closers[ci].click();
-                    return 'closed';
-                  }
+            window.__dyLockedBack = function () {
+              var dialogClose = document.querySelectorAll('[role="dialog"] [aria-label*="关闭"], [class*="video-player"] [class*="close"], [class*="player"] [class*="close"]');
+              for (var i = 0; i < dialogClose.length; i++) {
+                if (isVisible(dialogClose[i])) {
+                  dialogClose[i].click();
+                  return 'video_closed';
                 }
-                return 'verify';
               }
-              if (isLoginModalOpen()) {
-                var closers2 = document.querySelectorAll('[aria-label*="关闭"], [class*="close"], [class*="Close"], [data-e2e="close"]');
-                for (var cj = 0; cj < closers2.length; cj++) {
-                  if (isVisible(closers2[cj])) {
-                    closers2[cj].click();
-                    return 'closed';
-                  }
-                }
-                return 'verify';
-              }
-
               var chatInput = findChatInput();
               if (chatInput) {
-                for (var i = 0; i < CFG.chatBackSelectors.length; i++) {
-                  var list = document.querySelectorAll(CFG.chatBackSelectors[i]);
-                  for (var j = 0; j < list.length; j++) {
-                    if (isVisible(list[j])) {
-                      list[j].click();
-                      return 'handled';
+                for (var b = 0; b < CFG.chatBackSelectors.length; b++) {
+                  var blist = document.querySelectorAll(CFG.chatBackSelectors[b]);
+                  for (var bj = 0; bj < blist.length; bj++) {
+                    if (isVisible(blist[bj])) {
+                      blist[bj].click();
+                      return 'to_list';
                     }
                   }
                 }
-                var btns = document.querySelectorAll('button, div[role="button"], span[role="button"], a');
+                var btns = document.querySelectorAll('button, div[role="button"], span, a');
                 for (var k = 0; k < btns.length; k++) {
-                  var txt = (btns[k].innerText || '').trim();
-                  if ((txt === '<' || txt === '‹' || txt === '←') && isVisible(btns[k])) {
-                    var br = btns[k].getBoundingClientRect();
-                    if (br.top < 220) {
-                      btns[k].click();
-                      return 'handled';
-                    }
+                  var el = btns[k];
+                  if (!isVisible(el)) continue;
+                  var txt = (el.innerText || '').trim();
+                  var r = el.getBoundingClientRect();
+                  if ((txt === '<' || txt === '‹' || txt === '←') && r.top < 200 && r.left < window.innerWidth * 0.55) {
+                    el.click();
+                    return 'to_list';
                   }
                 }
               }
-
-              for (var c = 0; c < CFG.closeDrawerSelectors.length; c++) {
-                var cl = document.querySelector(CFG.closeDrawerSelectors[c]);
-                if (cl && isVisible(cl)) {
-                  cl.click();
-                  return 'closed';
-                }
-              }
-
-              return 'list';
+              return 'stay';
             };
 
             function scheduleApply() {
@@ -967,7 +976,7 @@ jobs:
               scheduledTimer = setTimeout(function () {
                 scheduledTimer = null;
                 apply();
-              }, 120);
+              }, 150);
             }
 
             try {
@@ -1001,14 +1010,13 @@ jobs:
 
             if (document.readyState === 'loading') {
               document.addEventListener('DOMContentLoaded', function () {
-                setTimeout(apply, 60);
+                setTimeout(apply, 80);
               });
             } else {
-              setTimeout(apply, 60);
+              setTimeout(apply, 80);
             }
-            setTimeout(apply, 600);
-            setTimeout(apply, 1500);
-            setInterval(apply, 1200);
+            setTimeout(apply, 700);
+            setInterval(apply, 500);
           })();
           EOF
 
@@ -1059,7 +1067,7 @@ jobs:
           public class MainActivity extends Activity {
               private static final int MODE_UNLOGGED = 0;
               private static final int MODE_LOGIN_FLOW = 1;
-              private static final int MODE_LOGGED_CHAT = 2;
+              private static final int MODE_LOCKED_CHAT = 2;
 
               private static final int REQ_CAMERA = 1001;
               private static final int REQ_FILE_CHOOSER = 1002;
@@ -1072,9 +1080,8 @@ jobs:
               private FrameLayout popupContainer;
               private WebView popupWebView;
               private FrameLayout unloggedOverlay;
-              private TextView backButton;
+              private FrameLayout loadingOverlay;
               private TextView settingsTopButton;
-              private TextView statusLabel;
 
               private FrameLayout customViewContainer;
               private View customView;
@@ -1087,7 +1094,8 @@ jobs:
               private boolean pendingOpenMessages = false;
               private boolean isVerifying = false;
               private boolean isLoginPopup = false;
-              private boolean isRecovering404 = false;
+              private boolean chatLocked = false;
+              private boolean isRecovering = false;
               private long lastBackPressTime = 0;
               private String injectJsCache = null;
 
@@ -1169,14 +1177,14 @@ jobs:
                   if (js.length() > 0) {
                       webView.evaluateJavascript(js, null);
                   }
-                  String modeStr = (currentMode == MODE_LOGGED_CHAT) ? "chat" : "login";
+                  String modeStr = (currentMode == MODE_LOCKED_CHAT) ? "chat" : "login";
                   webView.evaluateJavascript(
                       "if(window.__dySetMode){window.__dySetMode('" + modeStr + "');}",
                       null
                   );
               }
 
-              private void openMessagesNative() {
+              private void openMessagesChain() {
                   if (webView == null) return;
                   String u = webView.getUrl();
                   if (u == null || !u.startsWith("https://www.douyin.com")) {
@@ -1185,6 +1193,7 @@ jobs:
                   } else {
                       injectModeScript();
                       webView.evaluateJavascript(
+                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
                           "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
                           null
                       );
@@ -1192,8 +1201,8 @@ jobs:
               }
 
               private void recoverFrom404() {
-                  if (isRecovering404 || webView == null) return;
-                  isRecovering404 = true;
+                  if (isRecovering || webView == null) return;
+                  isRecovering = true;
                   Log.d("DyPureChat", "recoverFrom404 triggered");
                   try {
                       webView.stopLoading();
@@ -1204,9 +1213,15 @@ jobs:
                   mainHandler.postDelayed(new Runnable() {
                       @Override
                       public void run() {
-                          isRecovering404 = false;
+                          isRecovering = false;
                       }
-                  }, 4000);
+                  }, 3000);
+              }
+
+              private void setLoadingOverlayVisible(boolean visible) {
+                  if (loadingOverlay != null) {
+                      loadingOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
+                  }
               }
 
               private void hideCustomView() {
@@ -1255,19 +1270,22 @@ jobs:
                   pendingOpenMessages = false;
                   isVerifying = false;
                   isLoginPopup = false;
+                  chatLocked = false;
                   setMode(MODE_UNLOGGED);
               }
 
-              private void enterLoggedInChat() {
+              private void enterLockedChat() {
                   closePopupWindow();
                   isLoggedIn = true;
                   isVerifying = false;
                   isLoginPopup = false;
-                  currentMode = MODE_LOGGED_CHAT;
+                  chatLocked = false;
+                  currentMode = MODE_LOCKED_CHAT;
                   updateUiForMode();
+                  setLoadingOverlayVisible(true);
                   if (webView != null) {
                       webView.setVisibility(View.VISIBLE);
-                      openMessagesNative();
+                      openMessagesChain();
                   }
               }
 
@@ -1275,7 +1293,9 @@ jobs:
                   currentMode = MODE_LOGIN_FLOW;
                   isVerifying = false;
                   isLoginPopup = false;
+                  chatLocked = false;
                   updateUiForMode();
+                  setLoadingOverlayVisible(false);
                   if (webView != null) {
                       webView.setVisibility(View.VISIBLE);
                       if (!webViewLoaded) {
@@ -1289,16 +1309,17 @@ jobs:
 
               private void setMode(int mode) {
                   currentMode = mode;
-                  updateUiForMode();
                   if (mode == MODE_UNLOGGED) {
                       if (webView != null) webView.setVisibility(View.GONE);
                       closePopupWindow();
                       hideCustomView();
+                      setLoadingOverlayVisible(false);
                   } else if (mode == MODE_LOGIN_FLOW) {
                       enterLoginFlow();
-                  } else if (mode == MODE_LOGGED_CHAT) {
-                      enterLoggedInChat();
+                  } else if (mode == MODE_LOCKED_CHAT) {
+                      enterLockedChat();
                   }
+                  updateUiForMode();
               }
 
               private void updateUiForMode() {
@@ -1309,13 +1330,15 @@ jobs:
                   if (webView != null) {
                       webView.setVisibility(!inCustom && currentMode == MODE_UNLOGGED ? View.GONE : View.VISIBLE);
                   }
-                  if (backButton != null) {
-                      boolean showBack = !inCustom && (currentMode != MODE_UNLOGGED) && !isVerifying;
-                      backButton.setVisibility(showBack ? View.VISIBLE : View.GONE);
-                  }
                   if (settingsTopButton != null) {
-                      boolean showSettings = !inCustom && (currentMode == MODE_LOGGED_CHAT) && !isVerifying;
+                      boolean showSettings = !inCustom && currentMode == MODE_LOCKED_CHAT && chatLocked && !isVerifying && !isLoginPopup;
                       settingsTopButton.setVisibility(showSettings ? View.VISIBLE : View.GONE);
+                  }
+                  if (loadingOverlay != null) {
+                      boolean showMask = !inCustom && currentMode == MODE_LOCKED_CHAT && !chatLocked && !isVerifying && !isLoginPopup;
+                      if (popupContainer == null || popupContainer.getVisibility() != View.VISIBLE) {
+                          loadingOverlay.setVisibility(showMask ? View.VISIBLE : View.GONE);
+                      }
                   }
               }
 
@@ -1335,8 +1358,7 @@ jobs:
 
               private void showSettingsDialog() {
                   final String[] items = new String[]{
-                      isLoggedIn ? "切换账号 / 重新登录" : "登录抖音账号",
-                      "重新加载私信列表",
+                      "重新进入私信界面",
                       "刷新当前页面",
                       "清除登录态并退出到初始界面",
                       "关于"
@@ -1347,21 +1369,17 @@ jobs:
                       @Override
                       public void onClick(DialogInterface dialog, int which) {
                           if (which == 0) {
-                              clearAuthAndReset();
-                              enterLoginFlow();
+                              chatLocked = false;
+                              setLoadingOverlayVisible(true);
+                              updateUiForMode();
+                              openMessagesChain();
                           } else if (which == 1) {
-                              if (isLoggedIn || checkCookieLoggedIn()) {
-                                  openMessagesNative();
-                              } else {
-                                  Toast.makeText(MainActivity.this, "请先登录", Toast.LENGTH_SHORT).show();
-                              }
-                          } else if (which == 2) {
                               if (webView != null) webView.reload();
-                          } else if (which == 3) {
+                          } else if (which == 2) {
                               clearAuthAndReset();
                               Toast.makeText(MainActivity.this, "已退出登录", Toast.LENGTH_SHORT).show();
-                          } else if (which == 4) {
-                              Toast.makeText(MainActivity.this, "抖音纯聊天套壳 v1.2（仅个人测试）", Toast.LENGTH_LONG).show();
+                          } else if (which == 3) {
+                              Toast.makeText(MainActivity.this, "抖音纯聊天套壳 v1.3（仅个人测试）", Toast.LENGTH_LONG).show();
                           }
                       }
                   });
@@ -1396,23 +1414,6 @@ jobs:
 
                   if (currentMode == MODE_LOGIN_FLOW) {
                       if (isVerifying || isLoginPopup) {
-                          if (webView != null) {
-                              webView.evaluateJavascript(
-                                  "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'verify';}catch(e){return 'verify';}})()",
-                                  new ValueCallback<String>() {
-                                      @Override
-                                      public void onReceiveValue(String value) {
-                                          String v = value == null ? "" : value;
-                                          if (v.contains("closed")) {
-                                              isLoginPopup = false;
-                                              isVerifying = false;
-                                              updateUiForMode();
-                                              injectModeScript();
-                                          }
-                                      }
-                                  }
-                              );
-                          }
                           Toast.makeText(this, "请先完成或关闭当前验证", Toast.LENGTH_SHORT).show();
                           return;
                       }
@@ -1424,21 +1425,14 @@ jobs:
                       return;
                   }
 
-                  if (currentMode == MODE_LOGGED_CHAT && webView != null) {
+                  if (currentMode == MODE_LOCKED_CHAT && webView != null) {
                       webView.evaluateJavascript(
-                          "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'list';}catch(e){return 'list';}})()",
+                          "(function(){try{return (window.__dyLockedBack && window.__dyLockedBack()) || 'stay';}catch(e){return 'stay';}})()",
                           new ValueCallback<String>() {
                               @Override
                               public void onReceiveValue(String value) {
                                   String v = value == null ? "" : value;
-                                  if (v.contains("handled")) {
-                                      return;
-                                  }
-                                  if (v.contains("closed")) {
-                                      return;
-                                  }
-                                  if (webView.canGoBack()) {
-                                      webView.goBack();
+                                  if (v.contains("to_list") || v.contains("video_closed")) {
                                       return;
                                   }
                                   long now = System.currentTimeMillis();
@@ -1446,7 +1440,7 @@ jobs:
                                       moveTaskToBack(true);
                                   } else {
                                       lastBackPressTime = now;
-                                      Toast.makeText(MainActivity.this, "已在私信列表，再按一次返回后台", Toast.LENGTH_SHORT).show();
+                                      Toast.makeText(MainActivity.this, "已锁定私信界面，再按返回键回到桌面", Toast.LENGTH_SHORT).show();
                                   }
                               }
                           }
@@ -1606,7 +1600,7 @@ jobs:
                       public void onCloseWindow(WebView window) {
                           if (window == popupWebView) {
                               closePopupWindow();
-                              if (currentMode == MODE_LOGIN_FLOW || currentMode == MODE_LOGGED_CHAT) {
+                              if (currentMode == MODE_LOGIN_FLOW || currentMode == MODE_LOCKED_CHAT) {
                                   injectModeScript();
                               }
                           }
@@ -1658,44 +1652,22 @@ jobs:
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
 
-                          view.evaluateJavascript(
-                              "(function(){var t=(document.body&&document.body.innerText)||'';return (t.indexOf('页面不见啦')>=0||t.indexOf('页面不存在')>=0)?'1':'0';})()",
-                              new ValueCallback<String>() {
-                                  @Override
-                                  public void onReceiveValue(String value) {
-                                      if ("1".equals(value)) {
-                                          recoverFrom404();
-                                      }
-                                  }
-                              }
-                          );
-
                           if (!isPopup && currentMode != MODE_UNLOGGED) {
                               injectModeScript();
-                              if (pendingOpenMessages || currentMode == MODE_LOGGED_CHAT) {
+                              if (pendingOpenMessages || currentMode == MODE_LOCKED_CHAT) {
                                   pendingOpenMessages = false;
                                   mainHandler.postDelayed(new Runnable() {
                                       @Override
                                       public void run() {
-                                          if (webView != null && currentMode == MODE_LOGGED_CHAT) {
+                                          if (webView != null && currentMode == MODE_LOCKED_CHAT) {
                                               webView.evaluateJavascript(
+                                                  "if(window.__dySetMode){window.__dySetMode('chat');}" +
                                                   "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
                                                   null
                                               );
                                           }
                                       }
-                                  }, 800);
-                                  mainHandler.postDelayed(new Runnable() {
-                                      @Override
-                                      public void run() {
-                                          if (webView != null && currentMode == MODE_LOGGED_CHAT) {
-                                              webView.evaluateJavascript(
-                                                  "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                                                  null
-                                              );
-                                          }
-                                      }
-                                  }, 2000);
+                                  }, 600);
                               }
                           }
                       }
@@ -1719,6 +1691,45 @@ jobs:
                   }
 
                   @JavascriptInterface
+                  public void onChatReady(final String stage) {
+                      mainHandler.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (currentMode == MODE_LOCKED_CHAT) {
+                                  chatLocked = true;
+                                  isVerifying = false;
+                                  isLoginPopup = false;
+                                  setLoadingOverlayVisible(false);
+                                  updateUiForMode();
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void onChatLost(final String stage) {
+                      mainHandler.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (currentMode == MODE_LOCKED_CHAT) {
+                                  chatLocked = false;
+                                  setLoadingOverlayVisible(true);
+                                  updateUiForMode();
+                                  if ("404".equals(stage)) {
+                                      recoverFrom404();
+                                  } else if (webView != null) {
+                                      webView.evaluateJavascript(
+                                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
+                                          "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
+                                          null
+                                      );
+                                  }
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
                   public void onLoginFlowState(final String state) {
                       mainHandler.post(new Runnable() {
                           @Override
@@ -1726,9 +1737,11 @@ jobs:
                               if ("verifying".equals(state)) {
                                   isVerifying = true;
                                   isLoginPopup = true;
+                                  setLoadingOverlayVisible(false);
                               } else if ("login_popup".equals(state)) {
                                   isVerifying = false;
                                   isLoginPopup = true;
+                                  setLoadingOverlayVisible(false);
                               } else {
                                   isVerifying = false;
                                   isLoginPopup = false;
@@ -1747,11 +1760,11 @@ jobs:
                                   boolean cookieOk = checkCookieLoggedIn();
                                   if (cookieOk || "dom_verified".equals(info)) {
                                       if (currentMode == MODE_LOGIN_FLOW && !isVerifying) {
-                                          enterLoggedInChat();
+                                          enterLockedChat();
                                       }
                                   }
                               } else {
-                                  if (currentMode == MODE_LOGGED_CHAT && !checkCookieLoggedIn()) {
+                                  if (currentMode == MODE_LOCKED_CHAT && !checkCookieLoggedIn()) {
                                       clearAuthAndReset();
                                   }
                               }
@@ -1764,7 +1777,7 @@ jobs:
                       mainHandler.post(new Runnable() {
                           @Override
                           public void run() {
-                              if (currentMode == MODE_LOGGED_CHAT && !checkCookieLoggedIn()) {
+                              if (currentMode == MODE_LOCKED_CHAT && !checkCookieLoggedIn()) {
                                   clearAuthAndReset();
                               }
                           }
@@ -1819,7 +1832,7 @@ jobs:
                   title.setTypeface(Typeface.DEFAULT_BOLD);
                   title.setGravity(Gravity.CENTER);
 
-                  statusLabel = new TextView(this);
+                  TextView statusLabel = new TextView(this);
                   statusLabel.setText("极简私信模式 · 未登录");
                   statusLabel.setTextColor(Color.parseColor("#9CA3AF"));
                   statusLabel.setTextSize(12);
@@ -1867,6 +1880,25 @@ jobs:
                       ViewGroup.LayoutParams.MATCH_PARENT
                   ));
 
+                  loadingOverlay = new FrameLayout(this);
+                  loadingOverlay.setBackgroundColor(Color.parseColor("#161823"));
+                  loadingOverlay.setClickable(true);
+                  loadingOverlay.setFocusable(true);
+                  loadingOverlay.setVisibility(View.GONE);
+                  TextView loadTv = new TextView(this);
+                  loadTv.setText("正在进入私信...");
+                  loadTv.setTextColor(Color.parseColor("#9CA3AF"));
+                  loadTv.setTextSize(15);
+                  loadTv.setGravity(Gravity.CENTER);
+                  loadingOverlay.addView(loadTv, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.MATCH_PARENT
+                  ));
+                  rootContainer.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.MATCH_PARENT
+                  ));
+
                   btnLogin.setOnClickListener(new View.OnClickListener() {
                       @Override
                       public void onClick(View v) {
@@ -1877,7 +1909,7 @@ jobs:
                       @Override
                       public void onClick(View v) {
                           if (isLoggedIn || checkCookieLoggedIn()) {
-                              enterLoggedInChat();
+                              enterLockedChat();
                           } else {
                               showLoginPromptForMessages();
                           }
@@ -1890,39 +1922,14 @@ jobs:
                       }
                   });
 
-                  backButton = new TextView(this);
-                  backButton.setText("‹ 返回");
-                  backButton.setTextColor(Color.WHITE);
-                  backButton.setTextSize(15);
-                  backButton.setTypeface(Typeface.DEFAULT_BOLD);
-                  backButton.setGravity(Gravity.CENTER);
-                  backButton.setPadding(dp(10), dp(6), dp(10), dp(6));
-                  backButton.setBackground(makeBg(Color.parseColor("#CC252632"), 18, Color.parseColor("#553E4052")));
-                  backButton.setElevation(dp(20));
-                  backButton.setVisibility(View.GONE);
-                  FrameLayout.LayoutParams backLp = new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      Gravity.TOP | Gravity.START
-                  );
-                  backLp.leftMargin = dp(8);
-                  backLp.topMargin = dp(8);
-                  rootContainer.addView(backButton, backLp);
-                  backButton.setOnClickListener(new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          handleBackAction();
-                      }
-                  });
-
                   settingsTopButton = new TextView(this);
                   settingsTopButton.setText("设置");
                   settingsTopButton.setTextColor(Color.WHITE);
-                  settingsTopButton.setTextSize(14);
+                  settingsTopButton.setTextSize(12);
                   settingsTopButton.setTypeface(Typeface.DEFAULT_BOLD);
                   settingsTopButton.setGravity(Gravity.CENTER);
-                  settingsTopButton.setPadding(dp(10), dp(6), dp(10), dp(6));
-                  settingsTopButton.setBackground(makeBg(Color.parseColor("#CC252632"), 18, Color.parseColor("#553E4052")));
+                  settingsTopButton.setPadding(dp(8), dp(4), dp(8), dp(4));
+                  settingsTopButton.setBackground(makeBg(Color.parseColor("#CC161823"), 14, Color.parseColor("#553E4052")));
                   settingsTopButton.setElevation(dp(20));
                   settingsTopButton.setVisibility(View.GONE);
                   FrameLayout.LayoutParams setLp = new FrameLayout.LayoutParams(
@@ -1930,8 +1937,8 @@ jobs:
                       ViewGroup.LayoutParams.WRAP_CONTENT,
                       Gravity.TOP | Gravity.END
                   );
-                  setLp.rightMargin = dp(8);
-                  setLp.topMargin = dp(8);
+                  setLp.rightMargin = dp(4);
+                  setLp.topMargin = dp(4);
                   rootContainer.addView(settingsTopButton, setLp);
                   settingsTopButton.setOnClickListener(new View.OnClickListener() {
                       @Override
@@ -1943,7 +1950,7 @@ jobs:
                   setContentView(rootContainer);
 
                   if (checkCookieLoggedIn()) {
-                      enterLoggedInChat();
+                      enterLockedChat();
                   } else {
                       setMode(MODE_UNLOGGED);
                   }
@@ -1954,27 +1961,32 @@ jobs:
                           boolean ck = checkCookieLoggedIn();
                           if (currentMode == MODE_UNLOGGED) {
                               if (ck) {
-                                  enterLoggedInChat();
+                                  enterLockedChat();
                               }
                           } else if (currentMode == MODE_LOGIN_FLOW) {
-                              if (ck) {
+                              if (ck && !isVerifying) {
                                   String curUrl = webView == null ? null : webView.getUrl();
-                                  if (!isVerificationUrl(curUrl) && !isVerifying) {
-                                      isLoginPopup = false;
-                                      updateUiForMode();
-                                      enterLoggedInChat();
+                                  if (!isVerificationUrl(curUrl)) {
+                                      enterLockedChat();
                                   }
                               }
-                          } else if (currentMode == MODE_LOGGED_CHAT) {
+                          } else if (currentMode == MODE_LOCKED_CHAT) {
                               if (!ck) {
                                   clearAuthAndReset();
-                              } else {
-                                  openMessagesNative();
+                              } else if (!chatLocked && !isVerifying && !isLoginPopup) {
+                                  setLoadingOverlayVisible(true);
+                                  if (webView != null) {
+                                      webView.evaluateJavascript(
+                                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
+                                          "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
+                                          null
+                                      );
+                                  }
                               }
                           }
-                          mainHandler.postDelayed(this, 1800);
+                          mainHandler.postDelayed(this, 1500);
                       }
-                  }, 1800);
+                  }, 1500);
               }
 
               @Override
@@ -1997,7 +2009,7 @@ jobs:
                           pendingPermissionRequest.grant(res);
                       } else {
                           pendingPermissionRequest.deny();
-                          Toast.makeText(this, "相机/麦克风权限被拒绝，无法完成验证或播放，请重试并允许权限", Toast.LENGTH_LONG).show();
+                          Toast.makeText(this, "相机/麦克风权限被拒绝，请重试并允许权限", Toast.LENGTH_LONG).show();
                       }
                       pendingPermissionRequest = null;
                   }
