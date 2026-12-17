@@ -1702,7 +1702,7 @@ jobs:
                   box.addView(input, etLp);
 
                   AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
-                  b.setTitle("开发日志");
+                  b.setTitle("开发日志 · v39");
                   b.setView(box);
                   b.setPositiveButton("进入", new DialogInterface.OnClickListener() {
                       @Override
@@ -2620,9 +2620,9 @@ jobs:
                   center.addView(logBtn, logLp);
 
                   verTag = new TextView(this);
-                  verTag.setText("v38 · 2026.12.18");
-                  verTag.setTextColor(Color.parseColor("#4B5563"));
-                  verTag.setTextSize(10);
+                  verTag.setText("v39 · 2026.12.18");
+                  verTag.setTextColor(Color.parseColor("#8B93A7"));
+                  verTag.setTextSize(12);
                   verTag.setGravity(Gravity.CENTER);
                   FrameLayout.LayoutParams verLp = new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
