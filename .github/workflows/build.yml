@@ -206,9 +206,7 @@ jobs:
               st.textContent = [
                 'html.dy-login-mode [data-e2e="feed"],',
                 'html.dy-login-mode [data-e2e="scroll-list"],',
-                'html.dy-login-mode [data-e2e="feed-active-video"],',
-                'html.dy-login-mode #douyin-left-container,',
-                'html.dy-login-mode [data-e2e="nav"] {',
+                'html.dy-login-mode [data-e2e="feed-active-video"] {',
                 '  visibility: hidden !important;',
                 '  pointer-events: none !important;',
                 '}',
@@ -298,8 +296,8 @@ jobs:
                 var v = vids[i];
                 if (!vis(v)) continue;
                 var r = v.getBoundingClientRect();
-                if (r.width >= 100 && r.height >= 90) {
-                  if (v.closest && v.closest('[data-e2e="feed"],[data-e2e="scroll-list"]')) continue;
+                if (v.closest && v.closest('[data-e2e="feed"],[data-e2e="scroll-list"]')) continue;
+                if (r.width >= window.innerWidth * 0.45 || r.height >= window.innerHeight * 0.35) {
                   return true;
                 }
               }
@@ -359,7 +357,7 @@ jobs:
                   var t = (e.innerText || '').trim();
                   if (t === '消息' || t === '私信') {
                     var r = e.getBoundingClientRect();
-                    if (r.top < 180 && r.left > window.innerWidth * 0.35) out.push(e);
+                    if (r.top < 200 && r.left > window.innerWidth * 0.3) out.push(e);
                   }
                 }
               }
@@ -373,8 +371,8 @@ jobs:
                   var el = list[j];
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.width >= 220 && r.width <= window.innerWidth * 0.96 &&
-                      r.height >= window.innerHeight * 0.45) return el;
+                  if (r.width >= 200 && r.width <= window.innerWidth &&
+                      r.height >= window.innerHeight * 0.4) return el;
                 }
               }
               var cands = document.querySelectorAll('div, section, aside');
@@ -382,9 +380,9 @@ jobs:
                 var c = cands[k];
                 if (!vis(c)) continue;
                 var cr = c.getBoundingClientRect();
-                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.96 &&
-                    cr.height >= window.innerHeight * 0.5 &&
-                    cr.right >= window.innerWidth - 90 && cr.left > 60) {
+                if (cr.width >= 200 && cr.width <= window.innerWidth &&
+                    cr.height >= window.innerHeight * 0.45 &&
+                    cr.right >= window.innerWidth - 100 && cr.left > 40) {
                   var txt = c.innerText || '';
                   if (txt.indexOf('消息') >= 0 &&
                       (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 ||
@@ -396,76 +394,109 @@ jobs:
               return null;
             }
 
+            function isCloseCandidate(el) {
+              if (!el || !vis(el)) return false;
+              var aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || '';
+              var cls = String(el.className || '');
+              var txt = (el.innerText || '').trim();
+              if (aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0) return true;
+              if (/close-btn|closeBtn|drawer-close|CloseButton|close-icon/i.test(cls)) return true;
+              if (txt === '×' || txt === '✕' || txt === 'X') return true;
+              return false;
+            }
+
             function findExpandCandidates(drawer) {
               var out = [];
-              if (!drawer) return out;
-              var dRect = drawer.getBoundingClientRect();
-              var topLimit = dRect.top + 115;
+              var scope = drawer || document.body;
+              var dRect = scope.getBoundingClientRect();
+              var topLimit = dRect.top + 140;
+              var rightStart = window.innerWidth * 0.45;
 
               for (var i = 0; i < CFG.expandSelectors.length; i++) {
-                var list = drawer.querySelectorAll(CFG.expandSelectors[i]);
+                var list = scope.querySelectorAll(CFG.expandSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
-                  if (vis(list[j]) && list[j].getBoundingClientRect().top <= topLimit) out.push(list[j]);
+                  var el = list[j];
+                  if (!vis(el)) continue;
+                  var r = el.getBoundingClientRect();
+                  if (r.top <= topLimit) out.push(el);
                 }
               }
-              var closeBtn = null;
+
+              var closers = [];
               for (var c = 0; c < CFG.closeSelectors.length; c++) {
-                var cl = drawer.querySelectorAll(CFG.closeSelectors[c]);
+                var cl = scope.querySelectorAll(CFG.closeSelectors[c]);
                 for (var m = 0; m < cl.length; m++) {
-                  if (vis(cl[m]) && cl[m].getBoundingClientRect().top <= topLimit) {
-                    closeBtn = cl[m];
-                    break;
-                  }
-                }
-                if (closeBtn) break;
-              }
-              if (!closeBtn) {
-                var nodes = drawer.querySelectorAll('button, span, div, svg');
-                for (var t = 0; t < nodes.length; t++) {
-                  if (!vis(nodes[t])) continue;
-                  var tt = (nodes[t].innerText || '').trim();
-                  if ((tt === '×' || tt === '✕' || tt === 'X') && nodes[t].getBoundingClientRect().top <= topLimit) {
-                    closeBtn = nodes[t];
-                    break;
-                  }
+                  if (vis(cl[m]) && cl[m].getBoundingClientRect().top <= topLimit) closers.push(cl[m]);
                 }
               }
-              if (closeBtn) {
-                var prev = closeBtn.previousElementSibling;
+              var nodes = scope.querySelectorAll('button, span, div, svg');
+              for (var t = 0; t < nodes.length; t++) {
+                if (nodes[t].getBoundingClientRect && nodes[t].getBoundingClientRect().top <= topLimit && isCloseCandidate(nodes[t])) {
+                  closers.push(nodes[t]);
+                }
+              }
+
+              for (var ci = 0; ci < closers.length; ci++) {
+                var closeEl = closers[ci];
+                var cRect = closeEl.getBoundingClientRect();
+                var p = closeEl.parentElement;
+                for (var depth = 0; depth < 3 && p && p !== scope && p !== document.body; depth++) {
+                  var sibs = p.querySelectorAll('button, [role="button"], svg, [class*="icon"], div');
+                  for (var s = 0; s < sibs.length; s++) {
+                    var sib = sibs[s];
+                    if (sib === closeEl || closeEl.contains(sib) || sib.contains(closeEl)) continue;
+                    if (!vis(sib)) continue;
+                    if (isCloseCandidate(sib)) continue;
+                    var sr = sib.getBoundingClientRect();
+                    if (sr.width < 10 || sr.width > 80 || sr.height < 10 || sr.height > 80) continue;
+                    if (sr.top > topLimit) continue;
+                    if (sr.left < cRect.left && sr.left > cRect.left - 120) {
+                      out.push(sib);
+                    }
+                  }
+                  p = p.parentElement;
+                }
+                var prev = closeEl.previousElementSibling;
                 while (prev) {
-                  if (vis(prev)) {
-                    var pr = prev.getBoundingClientRect();
-                    if (pr.width >= 10 && pr.width <= 70 && pr.height >= 10 && pr.height <= 70) {
-                      out.push(prev);
-                      break;
-                    }
-                    var ib = prev.querySelector('button, [role="button"], svg');
-                    if (ib && vis(ib)) {
-                      out.push(ib);
-                      break;
-                    }
+                  if (vis(prev) && prev.getBoundingClientRect().top <= topLimit) {
+                    out.push(prev);
+                    var inner = prev.querySelector && prev.querySelector('button, [role="button"], svg');
+                    if (inner && vis(inner)) out.push(inner);
+                    break;
                   }
                   prev = prev.previousElementSibling;
                 }
-                var p2 = closeBtn.parentElement;
-                if (p2) {
-                  var kids = p2.children;
-                  for (var k = 0; k < kids.length; k++) {
-                    if (kids[k] === closeBtn && k > 0 && vis(kids[k - 1])) {
-                      out.push(kids[k - 1]);
-                      break;
-                    }
-                  }
+              }
+
+              var topNodes = scope.querySelectorAll('button, [role="button"], svg, [class*="icon"], div');
+              for (var n = 0; n < topNodes.length && n < 400; n++) {
+                var tn = topNodes[n];
+                if (!vis(tn)) continue;
+                var tr = tn.getBoundingClientRect();
+                if (tr.top > topLimit) continue;
+                if (tr.left < rightStart) continue;
+                if (isCloseCandidate(tn)) continue;
+                if (tr.width < 10 || tr.width > 70 || tr.height < 10 || tr.height > 70) continue;
+                var cls = String(tn.className || '');
+                var aria = (tn.getAttribute && (tn.getAttribute('aria-label') || tn.getAttribute('title'))) || '';
+                if (/expand|full|popout|maximize|open|新窗|展开|放大|全屏/i.test(cls + ' ' + aria)) {
+                  out.push(tn);
                 }
               }
-              var head = drawer.querySelector('[class*="header"],[class*="Header"],[class*="title"],[class*="Title"]');
-              if (head) {
-                var btns = head.querySelectorAll('button,[role="button"],svg,[class*="icon"]');
-                var visB = [];
-                for (var b = 0; b < btns.length; b++) if (vis(btns[b])) visB.push(btns[b]);
-                if (visB.length >= 2) out.push(visB[visB.length - 2]);
+
+              var uniq = [];
+              for (var u = 0; u < out.length; u++) {
+                var item = out[u];
+                if (!item || !vis(item)) continue;
+                if (isCloseCandidate(item)) continue;
+                if (uniq.indexOf(item) < 0) uniq.push(item);
               }
-              return out;
+              uniq.sort(function (a, b) {
+                var ar = a.getBoundingClientRect();
+                var br = b.getBoundingClientRect();
+                return (br.left - ar.left) || (ar.top - br.top);
+              });
+              return uniq;
             }
 
             function findChatInput() {
@@ -504,71 +535,46 @@ jobs:
               return false;
             }
 
-            function containsHomeNav(el) {
-              if (!el || !el.querySelectorAll) return false;
-              var labels = ['精选', '推荐', '小游戏'];
-              var found = 0;
-              var nodes = el.querySelectorAll('span, div, a');
-              for (var i = 0; i < nodes.length && i < 400; i++) {
-                var n = nodes[i];
-                if (n.children.length !== 0 || !vis(n)) continue;
-                var t = (n.innerText || '').trim();
-                if (labels.indexOf(t) >= 0) {
-                  var r = n.getBoundingClientRect();
-                  if (r.left < 180 && r.width < 180) found++;
+            function findDualRoot() {
+              var inp = findChatInput();
+              var start = inp;
+              if (!start) {
+                var searches = document.querySelectorAll('input[placeholder*="搜索"]');
+                for (var s = 0; s < searches.length; s++) {
+                  if (vis(searches[s])) {
+                    var sr = searches[s].getBoundingClientRect();
+                    if (sr.left < window.innerWidth * 0.5) {
+                      start = searches[s];
+                      break;
+                    }
+                  }
                 }
               }
-              return found >= 2;
-            }
-
-            function hasVisibleFeedInside(el) {
-              if (!el || !el.querySelectorAll) return false;
-              var feeds = el.querySelectorAll('[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"]');
-              for (var i = 0; i < feeds.length; i++) {
-                var f = feeds[i];
-                if (!vis(f)) continue;
-                if (f.classList && f.classList.contains('dy-under-hide')) continue;
-                var r = f.getBoundingClientRect();
-                if (r.width > 100 && r.height > 100) return true;
+              if (start) {
+                var cur = start;
+                var best = null;
+                while (cur && cur !== document.body) {
+                  var cr = cur.getBoundingClientRect();
+                  if (cr.width >= window.innerWidth * 0.55 && cr.height >= window.innerHeight * 0.45) {
+                    if (hasConversationList(cur) || cur.querySelector('textarea,[contenteditable="true"]')) {
+                      best = cur;
+                    }
+                  }
+                  cur = cur.parentElement;
+                }
+                if (best) return best;
               }
-              return false;
-            }
 
-            function findDualRoot() {
               for (var i = 0; i < CFG.drawerSelectors.length; i++) {
                 var list = document.querySelectorAll(CFG.drawerSelectors[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.width >= Math.min(260, window.innerWidth * 0.5) &&
-                      r.height >= window.innerHeight * 0.45 &&
-                      !containsHomeNav(el) &&
-                      !hasVisibleFeedInside(el) &&
+                  if (r.width >= window.innerWidth * 0.65 && r.height >= window.innerHeight * 0.45 &&
                       (hasConversationList(el) || el.querySelector('textarea,[contenteditable="true"]'))) {
                     return el;
                   }
-                }
-              }
-
-              var inp = findChatInput();
-              var start = inp;
-              if (!start) {
-                var search = document.querySelector('input[placeholder*="搜索"]');
-                if (search && vis(search)) start = search;
-              }
-              if (start) {
-                var cur = start;
-                while (cur && cur !== document.body) {
-                  var cr = cur.getBoundingClientRect();
-                  if (cr.width >= Math.min(260, window.innerWidth * 0.5) &&
-                      cr.height >= window.innerHeight * 0.45 &&
-                      !containsHomeNav(cur) &&
-                      !hasVisibleFeedInside(cur) &&
-                      (hasConversationList(cur) || cur.querySelector('textarea,[contenteditable="true"]'))) {
-                    return cur;
-                  }
-                  cur = cur.parentElement;
                 }
               }
               return null;
@@ -583,7 +589,7 @@ jobs:
               for (var i = 0; i < list.length; i++) {
                 if (!vis(list[i])) continue;
                 var r = list[i].getBoundingClientRect();
-                if (r.left > window.innerWidth * 0.22 && r.top < 160) out.push(list[i]);
+                if (r.left > window.innerWidth * 0.2 && r.top < 180) out.push(list[i]);
               }
               var els = root.querySelectorAll('button, div[role="button"], span, a');
               for (var k = 0; k < els.length; k++) {
@@ -591,7 +597,7 @@ jobs:
                 if (!vis(e)) continue;
                 var t = (e.innerText || '').trim();
                 var er = e.getBoundingClientRect();
-                if ((t === '<' || t === '‹' || t === '←') && er.left > window.innerWidth * 0.22 && er.top < 160) {
+                if ((t === '<' || t === '‹' || t === '←') && er.left > window.innerWidth * 0.2 && er.top < 180) {
                   out.push(e);
                 }
               }
@@ -646,8 +652,8 @@ jobs:
                 var el = inners[i];
                 if (!vis(el)) continue;
                 var r = el.getBoundingClientRect();
-                if (r.height >= window.innerHeight * 0.35 &&
-                    r.width < window.innerWidth * 0.95 &&
+                if (r.height >= window.innerHeight * 0.3 &&
+                    r.width < window.innerWidth * 0.96 &&
                     (el.querySelector('textarea,[contenteditable="true"]') || hasConversationList(el))) {
                   if (!el.classList.contains('dy-dual-fill')) {
                     el.classList.add('dy-dual-fill');
@@ -661,7 +667,7 @@ jobs:
               for (var h = 0; h < hs.length; h++) {
                 var hn = hs[h];
                 if (hn === root || hn.contains(root) || root.contains(hn)) continue;
-                if (hn.querySelector && hn.querySelector('[role="dialog"], video')) continue;
+                if (hn.querySelector && hn.querySelector('[role="dialog"], video, textarea, [contenteditable="true"]')) continue;
                 if (!hn.classList.contains('dy-under-hide')) hn.classList.add('dy-under-hide');
                 hiddenNodes.push(hn);
               }
@@ -710,22 +716,23 @@ jobs:
                 if (!vis(el)) continue;
                 var r = el.getBoundingClientRect();
                 if (r.width < 4 || r.height < 4) continue;
-                if (r.top < 4 || r.left < 4 || r.bottom > window.innerHeight - 4 || r.right > window.innerWidth - 4) {
-                  try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
-                  return { ok: false, scrolled: true };
-                }
                 var cx = r.left + r.width / 2;
                 var cy = r.top + r.height / 2;
-                if (cx <= 1 || cy <= 1 || cx >= window.innerWidth - 1 || cy >= window.innerHeight - 1) continue;
+                if (cx < 1 || cy < 1 || cx > window.innerWidth - 1 || cy > window.innerHeight - 1) {
+                  cx = Math.max(4, Math.min(window.innerWidth - 4, cx));
+                  cy = Math.max(4, Math.min(window.innerHeight - 4, cy));
+                }
                 var hit = document.elementFromPoint(cx, cy);
-                if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) continue;
+                if (hit && hit !== el && !el.contains(hit) && !hit.contains(el)) {
+                  continue;
+                }
                 return {
                   ok: true,
                   xRatio: cx / window.innerWidth,
                   yRatio: cy / window.innerHeight,
                   w: r.width,
                   h: r.height,
-                  label: (el.innerText || el.getAttribute('aria-label') || el.className || '').toString().slice(0, 40)
+                  label: (el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || el.className || '').toString().slice(0, 40)
                 };
               }
               return { ok: false, reason: 'not_visible_or_blocked' };
@@ -968,6 +975,7 @@ jobs:
               private long last404ReloadMs = 0;
               private long loginStartMs = 0;
               private long enterStartMs = 0;
+              private long lastReloadInEnterMs = 0;
               private long lastLostRecoverMs = 0;
               private int loginReloadCount = 0;
               private int enterReloadCount = 0;
@@ -1146,7 +1154,7 @@ jobs:
 
                   boolean showLoading = !inCustom && !inPopup &&
                       (state == ST_LOGGING_IN || state == ST_ENTERING_CHAT) &&
-                      !verifying && !loginModal;
+                      !verifying && !loginModal && !fallbackDialogShown;
                   loadingOverlay.setVisibility(showLoading ? View.VISIBLE : View.GONE);
               }
 
@@ -1186,7 +1194,8 @@ jobs:
                   fallbackDialogShown = false;
                   enterReloadCount = 0;
                   enterStartMs = SystemClock.uptimeMillis();
-                  lastLostRecoverMs = SystemClock.uptimeMillis();
+                  lastReloadInEnterMs = enterStartMs;
+                  lastLostRecoverMs = enterStartMs;
                   lastTapMs = 0;
                   state = ST_ENTERING_CHAT;
                   loadingText.setText("正在进入私信...");
@@ -1258,6 +1267,9 @@ jobs:
                   if (state != ST_ENTERING_CHAT && state != ST_CHAT_LOCKED) return;
                   if (now - last404ReloadMs < 3500) return;
                   last404ReloadMs = now;
+                  if (popupBox != null && popupBox.getVisibility() == View.VISIBLE) {
+                      closePopup();
+                  }
                   chatLocked = false;
                   verifying = false;
                   loginModal = false;
@@ -1502,26 +1514,40 @@ jobs:
                           return;
                       }
 
-                      if (now - enterStartMs > 28000) {
-                          if (enterReloadCount < 2) {
+                      if (now - enterStartMs > 32000) {
+                          if (enterReloadCount < 3 && popupBox.getVisibility() != View.VISIBLE) {
                               enterReloadCount++;
                               enterStartMs = now;
-                              webView.stopLoading();
-                              webView.clearHistory();
+                              lastReloadInEnterMs = now;
+                              try {
+                                  webView.stopLoading();
+                                  webView.clearHistory();
+                              } catch (Exception e) {}
                               webView.loadUrl("https://www.douyin.com/");
                           } else {
+                              if (popupBox.getVisibility() == View.VISIBLE) closePopup();
                               showTimeoutDialog("进入私信超时", ST_UNLOGGED);
                           }
                           return;
                       }
 
                       if (hasDrawer) {
-                          if (now - lastTapMs > 1100) {
+                          if (now - lastTapMs > 900) {
                               findAndTap(wv, "drawer_expand");
                           }
                       } else {
-                          if (now - lastTapMs > 1300) {
+                          if (now - lastTapMs > 1200) {
                               findAndTap(wv, "msg_entry");
+                          }
+                          if (popupBox.getVisibility() != View.VISIBLE &&
+                              now - lastReloadInEnterMs > 10000 && enterReloadCount < 2) {
+                              enterReloadCount++;
+                              lastReloadInEnterMs = now;
+                              try {
+                                  webView.stopLoading();
+                                  webView.clearHistory();
+                              } catch (Exception e) {}
+                              webView.loadUrl("https://www.douyin.com/");
                           }
                       }
                       return;
