@@ -1242,6 +1242,11 @@ jobs:
           import android.webkit.WebStorage;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import android.text.InputFilter;
+          import android.text.InputType;
+          import android.view.WindowManager;
+          import android.widget.EditText;
+          import android.widget.ScrollView;
           import android.widget.FrameLayout;
           import android.widget.ImageView;
           import android.widget.LinearLayout;
@@ -1294,6 +1299,8 @@ jobs:
               private ImageView avatarImg;
               private TextView actionBtn;
               private TextView logoutHint;
+              private TextView logBtn;
+              private FrameLayout logBox;
               private TextView hud;
 
               private int state = ST_CHECKING_LOGIN;
@@ -1500,6 +1507,7 @@ jobs:
                   boolean inPopup = popupBox != null && popupBox.getVisibility() == View.VISIBLE;
                   boolean showShell = !inCustom && !inPopup && (state == ST_CHECKING_LOGIN || state == ST_UNLOGGED);
                   shellOverlay.setVisibility(showShell ? View.VISIBLE : View.GONE);
+                  if (!showShell && logBox != null) logBox.setVisibility(View.GONE);
 
                   if (state == ST_CHECKING_LOGIN) {
                       actionBtn.setVisibility(View.INVISIBLE);
@@ -1656,6 +1664,53 @@ jobs:
                   state = stateBeforeVideo;
                   applyState();
                   injectCurrent();
+              }
+
+              private void showLogAuthDialog() {
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(24), dp(10), dp(24), dp(2));
+
+                  TextView tip = new TextView(this);
+                  tip.setText("密码提示：在一起的日期");
+                  tip.setTextColor(Color.parseColor("#9CA3AF"));
+                  tip.setTextSize(13);
+                  box.addView(tip);
+
+                  final EditText input = new EditText(this);
+                  input.setHint("请输入 6 位密码");
+                  input.setHintTextColor(Color.parseColor("#5A6070"));
+                  input.setTextColor(Color.parseColor("#EDEFF3"));
+                  input.setTextSize(18);
+                  input.setSingleLine(true);
+                  input.setInputType(InputType.TYPE_CLASS_NUMBER);
+                  input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(6) });
+                  LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  etLp.topMargin = dp(6);
+                  box.addView(input, etLp);
+
+                  AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
+                  b.setTitle("开发日志");
+                  b.setView(box);
+                  b.setPositiveButton("进入", new DialogInterface.OnClickListener() {
+                      @Override
+                      public void onClick(DialogInterface d, int w) {
+                          String pwd = input.getText() == null ? "" : input.getText().toString().trim();
+                          if ("250108".equals(pwd)) {
+                              logBox.setVisibility(View.VISIBLE);
+                          } else {
+                              Toast.makeText(MainActivity.this, "密码不对，再想想", Toast.LENGTH_SHORT).show();
+                          }
+                      }
+                  });
+                  b.setNegativeButton("取消", null);
+                  AlertDialog dlg = b.create();
+                  dlg.show();
+                  try {
+                      dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+                      input.requestFocus();
+                  } catch (Exception e) {}
               }
 
               private void logoutAndReset() {
@@ -1923,6 +1978,90 @@ jobs:
                           }
                       }
                   );
+              }
+
+              private String devLogText() {
+                  StringBuilder sb = new StringBuilder();
+                  sb.append("开发日志 · 2026.12.18\n");
+                  sb.append("\n");
+                  sb.append("—— 这份记录，是把这个软件做出来的全过程。\n");
+                  sb.append("—— 一共 34 次构建，27 次成功，7 次失败，跨了 25 个多小时。\n");
+                  sb.append("\n");
+                  sb.append("2026-12-17\n");
+                  sb.append("\n");
+                  sb.append("01:27　#1（24s）　首次手动触发构建，失败，构建脚本报错。\n");
+                  sb.append("01:45　#2（33s）　调 SDK 与构建工具版本，失败。\n");
+                  sb.append("01:48　#3（20s）　改回预装 SDK 手动装组件，失败。\n");
+                  sb.append("01:55　#4（21s）　再调，失败。\n");
+                  sb.append("01:59　#5（28s）　锁定 JDK 17 + build-tools 35.0.1 + class 打包 jar 交 d8，成功，首次产出可安装 APK。\n");
+                  sb.append("02:07　#6（21s）　放弃 /messages（404），改载抖音首页，成功；但满屏视频，偏离纯聊天目标。\n");
+                  sb.append("02:12　#7（21s）　注入 CSS 隐藏视频，视频藏住了，可登录入口也被一起挡住。\n");
+                  sb.append("02:17　#8（25s）　只保留右上角入口，成功进入私信抽屉，但聊天只占右半屏。\n");
+                  sb.append("02:24　#9（23s）　强制拉宽私信容器到全屏，成功；但左侧返回键被遮住。\n");
+                  sb.append("02:31　#10（26s）　遮罩挖洞，保留右上角四个按钮和头像，可用，比例仍不理想。\n");
+                  sb.append("02:42　#11（10s）　微调样式，改动极小，10 秒通过。\n");
+                  sb.append("02:46　#12（20s）　继续调整遮罩与入口位置，通过。\n");
+                  sb.append("02:54　#13（25s）　调整私信容器宽度，通过。\n");
+                  sb.append("03:26　#14（44s）　大幅改动布局，本次耗时最长，通过。\n");
+                  sb.append("03:26 - 16:15　停手约 13 小时。\n");
+                  sb.append("16:15　#15（9s）　推倒重写为壳页（头像 + 登录/进入私信），9 秒即失败，编译错误。\n");
+                  sb.append("17:03　#16（21s）　修掉编译错误，壳页上线。\n");
+                  sb.append("17:29　#17（29s）　调整原生遮罩，通过。\n");
+                  sb.append("17:45　#18（23s）　调整消息入口链路，通过。\n");
+                  sb.append("17:59　#19（23s）　继续调整，通过。\n");
+                  sb.append("18:12　#20（23s）　继续调整，通过。\n");
+                  sb.append("18:52　#21（18s）　继续调整，通过。\n");
+                  sb.append("19:26　#22（22s）　继续调整，通过。\n");
+                  sb.append("19:44　#23（32s）　继续调整，通过。\n");
+                  sb.append("19:59　#24（22s）　继续调整，通过；但仍需手动点消息、手动放大。\n");
+                  sb.append("19:59 - 01:17　停手约 5 小时。\n");
+                  sb.append("\n");
+                  sb.append("2026-12-18\n");
+                  sb.append("\n");
+                  sb.append("01:17　#25（25s）　继续调入口与跳转，通过。\n");
+                  sb.append("01:26　#26（22s）　继续调整，通过。\n");
+                  sb.append("01:44　#27（30s）　继续调整，通过。\n");
+                  sb.append("01:57　#28（29s）　继续调整，通过。\n");
+                  sb.append("02:25　#29（0s）　粘贴新版配置，YAML 缩进被吃掉，Actions 判定 Invalid workflow，0 秒退出。\n");
+                  sb.append("02:28　#30（0s）　再粘一次，同样 0 秒失败。\n");
+                  sb.append("02:32　#31（36s）　换回可运行版本，构建恢复。\n");
+                  sb.append("02:48　#32（25s）　放弃模拟点击，改为直接加载私信页，通过，方向确立。\n");
+                  sb.append("02:56　#33（40s）　加屏上调试信息、私信页登录就地扫码、黑幕 6 秒自动撤，通过。\n");
+                  sb.append("03:03　#34（23s）　退出登录改为「长按头像退出登录」小字，通过；实机进入私信成功。\n");
+                  sb.append("\n");
+                  sb.append("结论：失败集中在前四次构建链调试和两次粘贴事故；中间有 19 次构建全部成功却没解决问题，卡点是\"模拟点击右上角消息图标\"这条路本身走不通；真正的转折在 #32，改为直接加载私信页之后才通。\n");
+                  sb.append("\n");
+                  sb.append("\n");
+                  sb.append("────────────────────────\n");
+                  sb.append("\n");
+                  sb.append("\n");
+                  sb.append("开发日志 · 给你的话\n");
+                  sb.append("\n");
+                  sb.append("最后一次调试这个软件的时候，我想了很久。做它不只是为了平息上次的误会，更是我心里真切地希望，我们的感情能少一点无谓的内耗，往更踏实、更健康的方向走。\n");
+                  sb.append("\n");
+                  sb.append("我知道你看到那个推荐时，心里是真的膈应，甚至会有失望。你对感情、对品行都有自己的底线和标准，这也是我一直很认可你的地方。所以我没再反复去辩解是不是误触，说多了没有意义。比起嘴上解释，我更愿意直接把根源掐掉，噶掉抖音视频功能，只保留聊天功能，往后再也不会有这类意外来让你介意，也不让这类小事平白消耗我们的感情。这不是赔罪的道具，是我想给你的一份踏实，也是我为这段关系做的一点实在的努力。\n");
+                  sb.append("\n");
+                  sb.append("说实话，我们平常在一起的时候（不管线上还是线下），我真的都觉得蛮好的。那些互相分享生活日常，拥抱的温度，相互想念的瞬间，都让我笃定地想和你长久走下去。也正因为想走得远，我才会格外在意我们闹矛盾时的样子：每次只要一有摩擦，哪怕是很小的事，气氛都会瞬间降到冰点，你会很久情感冷淡，会带着抵触否定整件事，甚至连我这个人一起否定。\n");
+                  sb.append("\n");
+                  sb.append("每次那个时候我都又慌又无力。我不是怕吵架，也不是觉得你不该生气，只是我心里清楚，健康的感情不该是这样的。吵架本该是就事论事，把不满说开，把问题解决，而不是用长时间的冷战、全盘的否定，把对方推得远远的，让一个人悬着心追在后面，猜来猜去。\n");
+                  sb.append("\n");
+                  sb.append("你可能没留意过，很多时候你也会有没顾及到我感受的时候，可我不会揪着不放，更不会冷着你了，晾着你。你递一句软话，甚至只是语气缓和一点，我立马就翻篇了。不是我没脾气，是我知道一颗心悬着等待对方回应我的时候的滋味有多难熬。我自己尝过这种难受，就舍不得让你也受一遍。在我眼里，生气是为了让我们变得更好，不是为了赢过对方，更不是为了把感情磨淡。\n");
+                  sb.append("\n");
+                  sb.append("我心里期待的健康相处，其实特别简单：\n");
+                  sb.append("平时好好相爱，有矛盾了就直面问题。可以吵架，可以闹情绪，但是不要冷战太久，给彼此一个机会；可以有不满，可以挑毛病，但就事论事，别因为一件事就推翻我所有的好（如果现在你还觉得我有好的话）。我愿意先低头，愿意迁就你，可我也希望我的情绪能被看见，我的让步也能被注意，而不是变成理所当然。\n");
+                  sb.append("\n");
+                  sb.append("一段好的感情，从来不是一个人拼命改、一个人站在原地打分，是两个人一起往中间靠，一起学着怎么好好吵架，怎么好好和好。\n");
+                  sb.append("\n");
+                  sb.append("说这些不是要跟你争对错，也不是想逼你马上就消气，只是有感而发，想了很久，理了很久，我才表达出来我真正的感受，我想问问你的感受，你的看法，你对我的看法，对我们这段关系的看法，对你自己的看法？\n");
+                  sb.append("\n");
+                  sb.append("这个软件，是我给你的一份安心。\n");
+                  sb.append("\n");
+                  sb.append("而我最大的心愿，是我们能一起学着好好相处，遇到问题都能正面解决，把日子过成踏实又长久的样子。\n");
+                  sb.append("\n");
+                  sb.append("2026.12.18\n");
+                  sb.append("杰\n");
+                  sb.append("\n");
+                  return sb.toString();
               }
 
               private String stateName() {
@@ -2456,6 +2595,19 @@ jobs:
                   hintLp.topMargin = dp(14);
                   center.addView(logoutHint, hintLp);
 
+                  logBtn = new TextView(this);
+                  logBtn.setText("开发日志");
+                  logBtn.setTextColor(Color.parseColor("#D8E2FF"));
+                  logBtn.setTextSize(15);
+                  logBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  logBtn.setGravity(Gravity.CENTER);
+                  logBtn.setPadding(dp(20), dp(12), dp(20), dp(12));
+                  logBtn.setBackground(roundBg(Color.parseColor("#2E3D63"), 22));
+                  logBtn.setClickable(true);
+                  LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(dp(180), dp(44));
+                  logLp.topMargin = dp(22);
+                  center.addView(logBtn, logLp);
+
                   shellOverlay.addView(center, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                   root.addView(shellOverlay, new FrameLayout.LayoutParams(
@@ -2505,6 +2657,49 @@ jobs:
                   hudLp.leftMargin = dp(8);
                   root.addView(hud, hudLp);
 
+                  logBox = new FrameLayout(this);
+                  logBox.setBackgroundColor(Color.parseColor("#0D0F15"));
+                  logBox.setVisibility(View.GONE);
+                  logBox.setClickable(true);
+
+                  ScrollView logScroll = new ScrollView(this);
+                  logScroll.setFillViewport(true);
+
+                  TextView logText = new TextView(this);
+                  logText.setText(devLogText());
+                  logText.setTextColor(Color.parseColor("#C9CFDB"));
+                  logText.setTextSize(13);
+                  logText.setLineSpacing(dp(7), 1f);
+                  logText.setPadding(dp(20), dp(58), dp(20), dp(44));
+                  logScroll.addView(logText, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                  logBox.addView(logScroll, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  TextView logClose = new TextView(this);
+                  logClose.setText("关闭");
+                  logClose.setTextColor(Color.parseColor("#EDEFF3"));
+                  logClose.setTextSize(13);
+                  logClose.setGravity(Gravity.CENTER);
+                  logClose.setPadding(dp(16), dp(8), dp(16), dp(8));
+                  logClose.setBackground(roundBg(Color.parseColor("#252632"), 16));
+                  logClose.setClickable(true);
+                  FrameLayout.LayoutParams logCloseLp = new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.TOP | Gravity.END);
+                  logCloseLp.topMargin = dp(12);
+                  logCloseLp.rightMargin = dp(14);
+                  logBox.addView(logClose, logCloseLp);
+                  logClose.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          logBox.setVisibility(View.GONE);
+                      }
+                  });
+
+                  root.addView(logBox, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
                   setContentView(root);
 
                   actionBtn.setOnClickListener(new View.OnClickListener() {
@@ -2516,6 +2711,13 @@ jobs:
                           } else {
                               startLoginFlow();
                           }
+                      }
+                  });
+
+                  logBtn.setOnClickListener(new View.OnClickListener() {
+                      @Override
+                      public void onClick(View v) {
+                          showLogAuthDialog();
                       }
                   });
 
@@ -2602,6 +2804,10 @@ jobs:
 
               @Override
               public void onBackPressed() {
+                  if (logBox != null && logBox.getVisibility() == View.VISIBLE) {
+                      logBox.setVisibility(View.GONE);
+                      return;
+                  }
                   if (customView != null) {
                       hideCustomView();
                       return;
