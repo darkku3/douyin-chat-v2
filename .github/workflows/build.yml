@@ -21,7 +21,6 @@ jobs:
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -d "$ANDROID_HOME/build-tools/35.0.1" ]; then
-            echo "安装 build-tools;35.0.1..."
             (yes || true) | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
             "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "build-tools;35.0.1" >/dev/null 2>&1 || true
           fi
@@ -30,7 +29,6 @@ jobs:
           PLAT_DIR="$ANDROID_HOME/platforms"
           PLAT_VER=$(ls -1 "$PLAT_DIR" 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$PLAT_VER" ]; then
-            echo "安装 platform android-34..."
             "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-34" >/dev/null 2>&1 || true
             PLAT_VER="android-34"
           fi
@@ -39,7 +37,7 @@ jobs:
           echo "PLAT=$PLAT"
 
           if [ ! -x "$BT/aapt2" ] || [ ! -f "$PLAT" ]; then
-            echo "ERROR: aapt2 或 android.jar 不可用"
+            echo "ERROR: SDK missing"
             exit 1
           fi
 
@@ -57,7 +55,7 @@ jobs:
               <application
                   android:allowBackup="true"
                   android:hardwareAccelerated="true"
-                  android:label="抖音聊天"
+                  android:label="抖音纯聊天"
                   android:supportsRtl="true"
                   android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.Material.NoActionBar"
@@ -78,14 +76,31 @@ jobs:
 
           cat > app/assets/inject.js << 'EOF'
           (function () {
-            if (window.__dyPureChatBooted) {
+            if (window.__dyCleanBooted) {
               if (window.__dyApplyNow) window.__dyApplyNow();
               return;
             }
-            window.__dyPureChatBooted = true;
+            window.__dyCleanBooted = true;
 
             var CFG = {
-              messageEntrySelectors: [
+              loginBtns: [
+                '[data-e2e="login-button"]',
+                '[data-e2e="loginButton"]',
+                'button[class*="login"]',
+                '[class*="login-btn"]',
+                '[class*="LoginButton"]',
+                '[class*="login-button"]'
+              ],
+              loginDialogs: [
+                '[role="dialog"]',
+                '[class*="login-modal"]',
+                '[class*="loginModal"]',
+                '[class*="login-panel"]',
+                '[class*="account-login"]',
+                '[class*="semi-modal"]',
+                '[class*="auxo-modal"]'
+              ],
+              msgEntries: [
                 '[data-e2e="message"]',
                 '[data-e2e="message-button"]',
                 '[aria-label*="消息"]',
@@ -95,7 +110,7 @@ jobs:
                 '[class*="message-btn"]',
                 '[class*="MessageButton"]'
               ],
-              messageDrawerSelectors: [
+              drawers: [
                 '[data-e2e="message-drawer"]',
                 '[class*="message-drawer"]',
                 '[class*="MessageDrawer"]',
@@ -109,7 +124,7 @@ jobs:
                 '[class*="message-container"]',
                 '[class*="MessageContainer"]'
               ],
-              expandButtonSelectors: [
+              expandBtns: [
                 '[aria-label*="展开"]',
                 '[aria-label*="全屏"]',
                 '[aria-label*="放大"]',
@@ -132,7 +147,7 @@ jobs:
                 '[class*="open-in-new"]',
                 '[class*="openInNew"]'
               ],
-              closeButtonSelectors: [
+              closeBtns: [
                 '[aria-label*="关闭"]',
                 '[aria-label*="close"]',
                 '[title*="关闭"]',
@@ -143,52 +158,63 @@ jobs:
                 '[class*="CloseButton"]',
                 '[class*="close-icon"]'
               ],
-              loginButtonSelectors: [
-                '[data-e2e="login-button"]',
-                '[data-e2e="loginButton"]',
-                'button[class*="login"]',
-                '[class*="login-btn"]',
-                '[class*="LoginButton"]',
-                '[class*="login-button"]'
-              ],
-              loginDialogSelectors: [
-                '[role="dialog"]',
-                '[class*="login-modal"]',
-                '[class*="loginModal"]',
-                '[class*="login-panel"]',
-                '[class*="account-login"]',
-                '[class*="semi-modal"]',
-                '[class*="auxo-modal"]'
-              ],
-              chatInputSelectors: [
+              chatInputs: [
                 'textarea',
                 '[contenteditable="true"]',
                 'input[placeholder*="发送"]',
                 'input[placeholder*="消息"]'
+              ],
+              avatarImgs: [
+                '[data-e2e="user-avatar"] img',
+                '[class*="avatar"] img',
+                'img[src*="aweme-avatar"]',
+                'img[src*="douyinpic"]'
               ]
             };
-            window.__DY_CFG = CFG;
 
             var mode = 'login';
-            var locked = false;
-            var lastClickTime = 0;
-            var lastStage = '';
-            var lastFlowState = '';
-            var last404Notify = 0;
-            var lastReadyNotify = 0;
-            var lastLostNotify = 0;
-            var scheduledTimer = null;
+            var lockedRoot = null;
+            var lastClickTs = 0;
+            var lastReportTs = 0;
+            var lastAvatarSent = '';
+            var timer = null;
             var guardInstalled = false;
+            var sawLoggedOut = false;
+            var pageStartedTs = Date.now();
 
             function log(m) {
-              try {
-                if (window.DyBridge && window.DyBridge.onLog) {
-                  window.DyBridge.onLog(String(m));
-                }
-              } catch (e) {}
+              try { if (window.DyBridge && window.DyBridge.onLog) window.DyBridge.onLog(String(m)); } catch (e) {}
             }
 
-            function isVisible(el) {
+            function reportFlow(st) {
+              try { if (window.DyBridge && window.DyBridge.onFlowState) window.DyBridge.onFlowState(st); } catch (e) {}
+            }
+
+            function report404() {
+              var now = Date.now();
+              if (now - lastReportTs < 2500) return;
+              lastReportTs = now;
+              try { if (window.DyBridge && window.DyBridge.onPage404) window.DyBridge.onPage404(); } catch (e) {}
+            }
+
+            function reportDual(avatar) {
+              try { if (window.DyBridge && window.DyBridge.onDualChatReady) window.DyBridge.onDualChatReady(avatar || ''); } catch (e) {}
+            }
+
+            function reportLost() {
+              var now = Date.now();
+              if (now - lastReportTs < 1500) return;
+              lastReportTs = now;
+              try { if (window.DyBridge && window.DyBridge.onChatLost) window.DyBridge.onChatLost(); } catch (e) {}
+            }
+
+            function reportAvatar(url) {
+              if (!url || url.indexOf('http') !== 0 || url === lastAvatarSent) return;
+              lastAvatarSent = url;
+              try { if (window.DyBridge && window.DyBridge.onAvatarUrl) window.DyBridge.onAvatarUrl(url); } catch (e) {}
+            }
+
+            function vis(el) {
               if (!el) return false;
               var r = el.getBoundingClientRect();
               if (r.width < 6 || r.height < 6) return false;
@@ -196,231 +222,159 @@ jobs:
               return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity || '1') > 0.05;
             }
 
-            function isVerificationUrl(href) {
-              if (!href) return false;
-              return /(verify|captcha|challenge|face|identity|security|second|risk|sso|passport|auth)/i.test(href);
+            function is404() {
+              var t = (document.body && document.body.innerText) || '';
+              return t.indexOf('页面不见啦') >= 0 ||
+                     t.indexOf('页面不存在') >= 0 ||
+                     (t.indexOf('回首页看看') >= 0 && t.indexOf('404') >= 0);
             }
 
-            function isVerificationFlow() {
+            function isVerify() {
               var href = (location.href || '').toLowerCase();
-              if (isVerificationUrl(href)) return true;
-
-              var bodyText = (document.body && document.body.innerText) || '';
-              var texts = [
+              if (/(verify|captcha|challenge|face|identity|security|second|risk|passport|sso)/i.test(href)) return true;
+              var t = (document.body && document.body.innerText) || '';
+              var words = [
                 '人脸验证', '人脸核验', '活体检测', '请正对屏幕',
                 '滑块验证', '拖动滑块', '滑动验证',
                 '安全验证', '身份核验', '身份验证', '二次验证',
-                '请完成验证', '短信验证',
-                '扫码登录', '验证码登录', '手机号登录', '密码登录'
+                '请完成验证', '短信验证'
               ];
-              for (var i = 0; i < texts.length; i++) {
-                if (bodyText.indexOf(texts[i]) >= 0) return true;
+              for (var i = 0; i < words.length; i++) {
+                if (t.indexOf(words[i]) >= 0) return true;
               }
-
               var iframes = document.querySelectorAll('iframe');
               for (var j = 0; j < iframes.length; j++) {
                 var src = (iframes[j].getAttribute('src') || '').toLowerCase();
-                if (isVisible(iframes[j]) && /(verify|captcha|face|identity|challenge|security|auth|passport|login)/i.test(src)) {
-                  return true;
-                }
+                if (vis(iframes[j]) && /(verify|captcha|face|identity|challenge|security|passport|sso)/i.test(src)) return true;
               }
-
-              var selectors = [
-                '[class*="verify"]', '[class*="Verify"]',
-                '[class*="captcha"]', '[class*="Captcha"]',
-                '[class*="face"]', '[class*="Face"]',
-                '[class*="identity"]', '[class*="Identity"]',
-                '[class*="login-modal"]', '[class*="loginModal"]',
-                '[class*="login-panel"]', '[class*="account-login"]'
-              ];
-              for (var s = 0; s < selectors.length; s++) {
-                var nodes = document.querySelectorAll(selectors[s]);
-                for (var k = 0; k < nodes.length; k++) {
-                  if (isVisible(nodes[k])) {
-                    var nr = nodes[k].getBoundingClientRect();
-                    if (nr.width > 120 && nr.height > 80) return true;
-                  }
+              var boxes = document.querySelectorAll('[class*="verify"],[class*="Verify"],[class*="captcha"],[class*="Captcha"],[class*="face"],[class*="Face"],[class*="identity"],[class*="Identity"]');
+              for (var k = 0; k < boxes.length; k++) {
+                if (vis(boxes[k])) {
+                  var r = boxes[k].getBoundingClientRect();
+                  if (r.width > 120 && r.height > 80) return true;
                 }
               }
               return false;
             }
 
-            function is404Page() {
+            function isLoginModal() {
               var t = (document.body && document.body.innerText) || '';
-              if (t.indexOf('页面不见啦') >= 0) return true;
-              if (t.indexOf('页面不存在') >= 0) return true;
-              if (t.indexOf('回首页看看') >= 0 && t.indexOf('404') >= 0) return true;
-              return false;
-            }
-
-            function isVideoPlayerActive() {
-              var vids = document.querySelectorAll('video');
-              for (var i = 0; i < vids.length; i++) {
-                var v = vids[i];
-                if (!isVisible(v)) continue;
-                var r = v.getBoundingClientRect();
-                if (r.width >= 120 && r.height >= 100) return true;
-              }
-              var modals = document.querySelectorAll(
-                '[role="dialog"] video, [class*="video-player"], [class*="VideoPlayer"], ' +
-                '[class*="player-modal"], [class*="PlayerModal"], [class*="video-modal"], [class*="VideoModal"]'
-              );
-              for (var j = 0; j < modals.length; j++) {
-                if (isVisible(modals[j])) return true;
-              }
-              return false;
-            }
-
-            function tryClick(el) {
-              if (!el) return false;
-              try {
-                var r = el.getBoundingClientRect();
-                var cx = r.left + r.width / 2;
-                var cy = r.top + r.height / 2;
-                var opt = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, view: window };
-                if (typeof PointerEvent !== 'undefined') {
-                  el.dispatchEvent(new PointerEvent('pointerdown', opt));
-                }
-                el.dispatchEvent(new MouseEvent('mousedown', opt));
-                if (typeof PointerEvent !== 'undefined') {
-                  el.dispatchEvent(new PointerEvent('pointerup', opt));
-                }
-                el.dispatchEvent(new MouseEvent('mouseup', opt));
-                el.dispatchEvent(new MouseEvent('click', opt));
-              } catch (e) {}
-              try {
-                el.click();
-              } catch (e) {}
-              return true;
-            }
-
-            function notifyFlow(state) {
-              if (lastFlowState === state) return;
-              lastFlowState = state;
-              try {
-                if (window.DyBridge && window.DyBridge.onLoginFlowState) {
-                  window.DyBridge.onLoginFlowState(state);
-                }
-              } catch (e) {}
-            }
-
-            function notify404() {
-              var now = Date.now();
-              if (now - last404Notify < 3000) return;
-              last404Notify = now;
-              try {
-                if (window.DyBridge && window.DyBridge.onPage404) {
-                  window.DyBridge.onPage404();
-                }
-              } catch (e) {}
-            }
-
-            function notifyChatReady() {
-              var now = Date.now();
-              if (now - lastReadyNotify < 1500) return;
-              lastReadyNotify = now;
-              try {
-                if (window.DyBridge && window.DyBridge.onChatReady) {
-                  window.DyBridge.onChatReady('dual_chat');
-                }
-              } catch (e) {}
-            }
-
-            function notifyChatLost(stage) {
-              var now = Date.now();
-              if (now - lastLostNotify < 1500) return;
-              lastLostNotify = now;
-              try {
-                if (window.DyBridge && window.DyBridge.onChatLost) {
-                  window.DyBridge.onChatLost(stage);
-                }
-              } catch (e) {}
-            }
-
-            function findLoginEntry() {
-              for (var i = 0; i < CFG.loginButtonSelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.loginButtonSelectors[i]);
+              if (t.indexOf('扫码登录') >= 0 || t.indexOf('验证码登录') >= 0 ||
+                  t.indexOf('手机号登录') >= 0 || t.indexOf('密码登录') >= 0) return true;
+              for (var i = 0; i < CFG.loginDialogs.length; i++) {
+                var list = document.querySelectorAll(CFG.loginDialogs[i]);
                 for (var j = 0; j < list.length; j++) {
-                  if (isVisible(list[j])) return list[j];
-                }
-              }
-              var els = document.querySelectorAll('button, div, span, a');
-              for (var k = 0; k < els.length; k++) {
-                var e2 = els[k];
-                if (e2.children.length <= 1 && isVisible(e2)) {
-                  var t = (e2.innerText || '').trim();
-                  if (t === '登录' || t === '立即登录') {
-                    var r = e2.getBoundingClientRect();
-                    if (r.top < 180) return e2;
-                  }
-                }
-              }
-              return null;
-            }
-
-            function findChatInput() {
-              for (var i = 0; i < CFG.chatInputSelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.chatInputSelectors[i]);
-                for (var j = 0; j < list.length; j++) {
-                  var el = list[j];
-                  if (!isVisible(el)) continue;
-                  var r = el.getBoundingClientRect();
-                  if (r.width < 30 || r.height < 10) continue;
-                  var ph = (el.getAttribute('placeholder') || '') + ' ' + (el.innerText || '');
-                  var cls = String(el.className || '');
-                  var inChat = /chat|message|im-|conversation|editor/i.test(cls) ||
-                               ph.indexOf('发送') >= 0 ||
-                               ph.indexOf('消息') >= 0 ||
-                               (el.closest && el.closest('[class*="chat"],[class*="message"],[class*="conversation"]'));
-                  if (inChat) return el;
-                }
-              }
-              var divs = document.querySelectorAll('div, span, p');
-              for (var k = 0; k < divs.length; k++) {
-                var d = divs[k];
-                if (d.children.length === 0 && (d.innerText || '').trim() === '发送消息' && isVisible(d)) {
-                  return d;
-                }
-              }
-              return null;
-            }
-
-            function findMessageEntry() {
-              for (var i = 0; i < CFG.messageEntrySelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.messageEntrySelectors[i]);
-                for (var j = 0; j < list.length; j++) {
-                  var el = list[j];
-                  if (isVisible(el)) {
-                    var r = el.getBoundingClientRect();
-                    if (r.width > 0 && r.height > 0) return el;
-                  }
-                }
-              }
-              var els = document.querySelectorAll('button, div, span, a');
-              for (var k = 0; k < els.length; k++) {
-                var e2 = els[k];
-                if (e2.children.length <= 1 && isVisible(e2)) {
-                  var t = (e2.innerText || '').trim();
-                  if (t === '消息' || t === '私信') {
-                    var r2 = e2.getBoundingClientRect();
-                    if (r2.width > 0 && r2.height > 0 && r2.top < 180 && r2.left > window.innerWidth * 0.35) {
-                      return e2;
+                  if (vis(list[j])) {
+                    var r = list[j].getBoundingClientRect();
+                    if (r.width > 150 && r.height > 110) {
+                      var cls = String(list[j].className || '');
+                      var txt = list[j].innerText || '';
+                      if (/login|account/i.test(cls) || txt.indexOf('登录') >= 0) return true;
                     }
                   }
                 }
               }
+              return false;
+            }
+
+            function isVideoOverlay() {
+              var vids = document.querySelectorAll('video');
+              for (var i = 0; i < vids.length; i++) {
+                var v = vids[i];
+                if (!vis(v)) continue;
+                var r = v.getBoundingClientRect();
+                if (r.width >= 120 && r.height >= 100) {
+                  if (v.closest && v.closest('[data-e2e="feed"],[data-e2e="scroll-list"]')) continue;
+                  return true;
+                }
+              }
+              var boxes = document.querySelectorAll(
+                '[role="dialog"] video, [class*="video-player"], [class*="VideoPlayer"], ' +
+                '[class*="player-modal"], [class*="PlayerModal"], [class*="video-modal"], [class*="VideoModal"]'
+              );
+              for (var j = 0; j < boxes.length; j++) {
+                if (vis(boxes[j])) return true;
+              }
+              return false;
+            }
+
+            function findAvatarUrl() {
+              for (var i = 0; i < CFG.avatarImgs.length; i++) {
+                var list = document.querySelectorAll(CFG.avatarImgs[i]);
+                for (var j = 0; j < list.length; j++) {
+                  var src = list[j].getAttribute('src') || list[j].src || '';
+                  if (src && src.indexOf('http') === 0 && src.indexOf('data:') !== 0) {
+                    if (vis(list[j]) || list[j].getBoundingClientRect().width > 10) return src;
+                  }
+                }
+              }
+              var av = document.querySelector('[data-e2e="user-avatar"], [class*="user-avatar"]');
+              if (av) {
+                var img = av.querySelector('img');
+                if (img && img.src && img.src.indexOf('http') === 0) return img.src;
+              }
+              return '';
+            }
+
+            function hasAvatarDom() {
+              var av = document.querySelectorAll('[data-e2e="user-avatar"],[class*="user-avatar"],[class*="avatar"]');
+              for (var i = 0; i < av.length; i++) {
+                if (vis(av[i]) && av[i].getBoundingClientRect().width > 14) return true;
+              }
+              return false;
+            }
+
+            function findLoginBtn() {
+              for (var i = 0; i < CFG.loginBtns.length; i++) {
+                var list = document.querySelectorAll(CFG.loginBtns[i]);
+                for (var j = 0; j < list.length; j++) {
+                  if (vis(list[j])) return list[j];
+                }
+              }
+              var els = document.querySelectorAll('button, div, span, a');
+              for (var k = 0; k < els.length; k++) {
+                var e = els[k];
+                if (e.children.length <= 1 && vis(e)) {
+                  var t = (e.innerText || '').trim();
+                  if (t === '登录' || t === '立即登录') {
+                    var r = e.getBoundingClientRect();
+                    if (r.top < 180) return e;
+                  }
+                }
+              }
               return null;
             }
 
-            function findHalfDrawer() {
-              for (var i = 0; i < CFG.messageDrawerSelectors.length; i++) {
-                var list = document.querySelectorAll(CFG.messageDrawerSelectors[i]);
+            function findMsgEntry() {
+              for (var i = 0; i < CFG.msgEntries.length; i++) {
+                var list = document.querySelectorAll(CFG.msgEntries[i]);
+                for (var j = 0; j < list.length; j++) {
+                  if (vis(list[j])) return list[j];
+                }
+              }
+              var els = document.querySelectorAll('button, div, span, a');
+              for (var k = 0; k < els.length; k++) {
+                var e = els[k];
+                if (e.children.length <= 1 && vis(e)) {
+                  var t = (e.innerText || '').trim();
+                  if (t === '消息' || t === '私信') {
+                    var r = e.getBoundingClientRect();
+                    if (r.top < 180 && r.left > window.innerWidth * 0.35) return e;
+                  }
+                }
+              }
+              return null;
+            }
+
+            function findDrawer() {
+              for (var i = 0; i < CFG.drawers.length; i++) {
+                var list = document.querySelectorAll(CFG.drawers[i]);
                 for (var j = 0; j < list.length; j++) {
                   var el = list[j];
-                  if (!isVisible(el)) continue;
+                  if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.width >= 220 && r.width <= window.innerWidth * 0.82 &&
-                      r.height >= window.innerHeight * 0.45 && r.right >= window.innerWidth - 80) {
+                  if (r.width >= 220 && r.width <= window.innerWidth * 0.85 &&
+                      r.height >= window.innerHeight * 0.45 && r.right >= window.innerWidth - 90) {
                     return el;
                   }
                 }
@@ -428,14 +382,15 @@ jobs:
               var cands = document.querySelectorAll('div, section, aside');
               for (var k = 0; k < cands.length; k++) {
                 var c = cands[k];
-                if (!isVisible(c)) continue;
+                if (!vis(c)) continue;
                 var cr = c.getBoundingClientRect();
-                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.82 &&
+                if (cr.width >= 220 && cr.width <= window.innerWidth * 0.85 &&
                     cr.height >= window.innerHeight * 0.5 &&
-                    cr.right >= window.innerWidth - 80 && cr.left > 80) {
+                    cr.right >= window.innerWidth - 90 && cr.left > 80) {
                   var txt = c.innerText || '';
                   if (txt.indexOf('消息') >= 0 &&
-                      (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 || c.querySelector('[class*="conversation"],[class*="session"]'))) {
+                      (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0 ||
+                       c.querySelector('[class*="conversation"],[class*="session"]'))) {
                     return c;
                   }
                 }
@@ -443,43 +398,34 @@ jobs:
               return null;
             }
 
-            function findExpandButton(drawer) {
+            function findExpandBtn(drawer) {
               if (!drawer) return null;
-              var drawerRect = drawer.getBoundingClientRect();
-              var topLimit = drawerRect.top + 110;
-
-              for (var i = 0; i < CFG.expandButtonSelectors.length; i++) {
-                var list = drawer.querySelectorAll(CFG.expandButtonSelectors[i]);
+              var dRect = drawer.getBoundingClientRect();
+              var topLimit = dRect.top + 110;
+              for (var i = 0; i < CFG.expandBtns.length; i++) {
+                var list = drawer.querySelectorAll(CFG.expandBtns[i]);
                 for (var j = 0; j < list.length; j++) {
-                  var el = list[j];
-                  if (!isVisible(el)) continue;
-                  var r = el.getBoundingClientRect();
-                  if (r.top <= topLimit) return el;
+                  if (vis(list[j]) && list[j].getBoundingClientRect().top <= topLimit) return list[j];
                 }
               }
-
               var closeBtn = null;
-              for (var c = 0; c < CFG.closeButtonSelectors.length; c++) {
-                var clist = drawer.querySelectorAll(CFG.closeButtonSelectors[c]);
-                for (var m = 0; m < clist.length; m++) {
-                  var ce = clist[m];
-                  if (!isVisible(ce)) continue;
-                  var cr = ce.getBoundingClientRect();
-                  if (cr.top <= topLimit) {
-                    closeBtn = ce;
+              for (var c = 0; c < CFG.closeBtns.length; c++) {
+                var cl = drawer.querySelectorAll(CFG.closeBtns[c]);
+                for (var m = 0; m < cl.length; m++) {
+                  if (vis(cl[m]) && cl[m].getBoundingClientRect().top <= topLimit) {
+                    closeBtn = cl[m];
                     break;
                   }
                 }
                 if (closeBtn) break;
               }
               if (!closeBtn) {
-                var txtCands = drawer.querySelectorAll('button, span, div, svg');
-                for (var t = 0; t < txtCands.length; t++) {
-                  var tc = txtCands[t];
-                  if (!isVisible(tc)) continue;
-                  var tt = (tc.innerText || '').trim();
-                  if ((tt === '×' || tt === '✕' || tt === 'X') && tc.getBoundingClientRect().top <= topLimit) {
-                    closeBtn = tc;
+                var nodes = drawer.querySelectorAll('button, span, div, svg');
+                for (var t = 0; t < nodes.length; t++) {
+                  if (!vis(nodes[t])) continue;
+                  var tt = (nodes[t].innerText || '').trim();
+                  if ((tt === '×' || tt === '✕' || tt === 'X') && nodes[t].getBoundingClientRect().top <= topLimit) {
+                    closeBtn = nodes[t];
                     break;
                   }
                 }
@@ -487,13 +433,11 @@ jobs:
               if (closeBtn) {
                 var prev = closeBtn.previousElementSibling;
                 while (prev) {
-                  if (isVisible(prev)) {
+                  if (vis(prev)) {
                     var pr = prev.getBoundingClientRect();
-                    if (pr.width >= 12 && pr.width <= 64 && pr.height >= 12 && pr.height <= 64) {
-                      return prev;
-                    }
-                    var innerBtn = prev.querySelector('button, [role="button"], svg');
-                    if (innerBtn && isVisible(innerBtn)) return innerBtn;
+                    if (pr.width >= 12 && pr.width <= 64 && pr.height >= 12 && pr.height <= 64) return prev;
+                    var ib = prev.querySelector('button, [role="button"], svg');
+                    if (ib && vis(ib)) return ib;
                   }
                   prev = prev.previousElementSibling;
                 }
@@ -501,264 +445,378 @@ jobs:
                 if (p2) {
                   var kids = p2.children;
                   for (var k = 0; k < kids.length; k++) {
-                    if (kids[k] === closeBtn && k > 0) {
-                      var prevSib = kids[k - 1];
-                      if (isVisible(prevSib)) return prevSib;
-                    }
+                    if (kids[k] === closeBtn && k > 0 && vis(kids[k - 1])) return kids[k - 1];
                   }
                 }
               }
-              var head = drawer.querySelector('[class*="header"], [class*="Header"], [class*="title"], [class*="Title"]');
+              var head = drawer.querySelector('[class*="header"],[class*="Header"],[class*="title"],[class*="Title"]');
               if (head) {
-                var btns = head.querySelectorAll('button, [role="button"], svg, [class*="icon"]');
-                var visBtns = [];
-                for (var b = 0; b < btns.length; b++) {
-                  if (isVisible(btns[b])) visBtns.push(btns[b]);
-                }
-                if (visBtns.length >= 2) return visBtns[visBtns.length - 2];
+                var btns = head.querySelectorAll('button,[role="button"],svg,[class*="icon"]');
+                var visB = [];
+                for (var b = 0; b < btns.length; b++) if (vis(btns[b])) visB.push(btns[b]);
+                if (visB.length >= 2) return visB[visB.length - 2];
               }
               return null;
             }
 
-            function isDualChatView() {
-              var chatInput = findChatInput();
-              if (!chatInput) return false;
-
-              var homeNavVisible = false;
-              var navNodes = document.querySelectorAll('span, div, a');
-              for (var i = 0; i < navNodes.length; i++) {
-                var n = navNodes[i];
-                if (n.children.length !== 0) continue;
-                var t = (n.innerText || '').trim();
-                if (t === '精选' || t === '小游戏' || t === '短剧') {
-                  if (isVisible(n)) {
-                    var nr = n.getBoundingClientRect();
-                    if (nr.left < 160 && nr.width < 160) {
-                      homeNavVisible = true;
-                      break;
-                    }
-                  }
+            function findChatInput() {
+              for (var i = 0; i < CFG.chatInputs.length; i++) {
+                var list = document.querySelectorAll(CFG.chatInputs[i]);
+                for (var j = 0; j < list.length; j++) {
+                  var el = list[j];
+                  if (!vis(el)) continue;
+                  var r = el.getBoundingClientRect();
+                  if (r.width < 30 || r.height < 10) continue;
+                  var ph = (el.getAttribute('placeholder') || '') + ' ' + (el.innerText || '');
+                  var cls = String(el.className || '');
+                  var ok = /chat|message|im-|conversation|editor/i.test(cls) ||
+                           ph.indexOf('发送') >= 0 || ph.indexOf('消息') >= 0 ||
+                           (el.closest && el.closest('[class*="chat"],[class*="message"],[class*="conversation"]'));
+                  if (ok) return el;
                 }
               }
-              if (homeNavVisible) return false;
-
-              var feeds = document.querySelectorAll('[data-e2e="feed"], [data-e2e="scroll-list"]');
-              for (var f = 0; f < feeds.length; f++) {
-                if (isVisible(feeds[f])) {
-                  var fr = feeds[f].getBoundingClientRect();
-                  if (fr.width > 100 && fr.height > 100) return false;
+              var divs = document.querySelectorAll('div, span, p');
+              for (var k = 0; k < divs.length; k++) {
+                if (divs[k].children.length === 0 && (divs[k].innerText || '').trim() === '发送消息' && vis(divs[k])) {
+                  return divs[k];
                 }
               }
-
-              var searchInput = null;
-              var inputs = document.querySelectorAll('input[placeholder*="搜索"]');
-              for (var s = 0; s < inputs.length; s++) {
-                if (isVisible(inputs[s])) {
-                  var sr = inputs[s].getBoundingClientRect();
-                  if (sr.left < window.innerWidth * 0.55) {
-                    searchInput = inputs[s];
-                    break;
-                  }
-                }
-              }
-              if (searchInput) return true;
-
-              var chatRect = chatInput.getBoundingClientRect();
-              if (chatRect.left > window.innerWidth * 0.28 && chatRect.width >= window.innerWidth * 0.35) {
-                return true;
-              }
-              return false;
+              return null;
             }
 
-            function findChatDetailBackButton() {
-              var candidates = document.querySelectorAll(
-                'button[aria-label*="返回"], [aria-label*="返回"], [data-e2e*="back"], ' +
-                '[class*="back-btn"], [class*="backBtn"], [class*="header-back"], [class*="icon-back"]'
-              );
-              for (var i = 0; i < candidates.length; i++) {
-                var el = candidates[i];
-                if (!isVisible(el)) continue;
+            function containsHomeNav(el) {
+              if (!el || !el.querySelectorAll) return false;
+              var labels = ['精选', '推荐', '小游戏'];
+              var found = 0;
+              var spans = el.querySelectorAll('span, div, a');
+              for (var i = 0; i < spans.length && i < 400; i++) {
+                var s = spans[i];
+                if (s.children.length !== 0) continue;
+                var t = (s.innerText || '').trim();
+                if (labels.indexOf(t) >= 0 && vis(s)) {
+                  var r = s.getBoundingClientRect();
+                  if (r.left < 180 && r.width < 180) found++;
+                }
+              }
+              return found >= 2;
+            }
+
+            function findDualRoot() {
+              var inp = findChatInput();
+              if (!inp) return null;
+              var best = null;
+              var cur = inp;
+              while (cur && cur !== document.body) {
+                var r = cur.getBoundingClientRect();
+                var txt = cur.innerText || '';
+                var home = containsHomeNav(cur);
+                var feed = cur.querySelector && cur.querySelector('[data-e2e="feed"]');
+                var feedVis = false;
+                if (feed && vis(feed)) feedVis = true;
+                if (!home && !feedVis && r.width >= Math.min(280, window.innerWidth * 0.55) && r.height >= window.innerHeight * 0.45) {
+                  var hasList = !!(cur.querySelector && cur.querySelector(
+                    'input[placeholder*="搜索"], [class*="conversation"], [class*="session"], ' +
+                    '[class*="chat-list"], [class*="contact"], [class*="message-list"]'
+                  ));
+                  var hasMsgTitle = txt.indexOf('消息') >= 0;
+                  if (hasList || hasMsgTitle) best = cur;
+                }
+                cur = cur.parentElement;
+              }
+              if (best) return best;
+              for (var i = 0; i < CFG.drawers.length; i++) {
+                var list = document.querySelectorAll(CFG.drawers[i]);
+                for (var j = 0; j < list.length; j++) {
+                  var el = list[j];
+                  if (!vis(el)) continue;
+                  var er = el.getBoundingClientRect();
+                  if (er.width >= window.innerWidth * 0.7 && er.height >= window.innerHeight * 0.5 &&
+                      (el.querySelector('textarea,[contenteditable="true"]') || (el.innerText || '').indexOf('发送') >= 0)) {
+                    return el;
+                  }
+                }
+              }
+              return null;
+            }
+
+            function ensureStyle() {
+              if (!document.documentElement) return;
+              var head = document.head || document.documentElement;
+              var st = document.getElementById('dy-clean-style');
+              if (!st) {
+                st = document.createElement('style');
+                st.id = 'dy-clean-style';
+                head.appendChild(st);
+              }
+              var css = [
+                'html.dy-locked, body.dy-locked { overflow: hidden !important; background: #161823 !important; }',
+                '.dy-dual-root {',
+                '  position: fixed !important;',
+                '  top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;',
+                '  width: 100vw !important; max-width: 100vw !important;',
+                '  height: 100vh !important; height: 100dvh !important; max-height: 100dvh !important;',
+                '  margin: 0 !important; padding: 0 !important;',
+                '  transform: none !important;',
+                '  z-index: 2147483000 !important;',
+                '  background: #161823 !important;',
+                '  box-sizing: border-box !important;',
+                '  overflow: hidden !important;',
+                '}',
+                '.dy-under-hide {',
+                '  visibility: hidden !important;',
+                '  pointer-events: none !important;',
+                '}'
+              ].join('\n');
+              if (st.textContent !== css) st.textContent = css;
+            }
+
+            function clickEl(el) {
+              if (!el) return;
+              try {
                 var r = el.getBoundingClientRect();
-                if (r.left > window.innerWidth * 0.25 && r.top < 160) return el;
-              }
-              var btns = document.querySelectorAll('button, div[role="button"], span, a');
-              for (var k = 0; k < btns.length; k++) {
-                var b = btns[k];
-                if (!isVisible(b)) continue;
-                var txt = (b.innerText || '').trim();
-                var br = b.getBoundingClientRect();
-                if ((txt === '<' || txt === '‹' || txt === '←') && br.left > window.innerWidth * 0.25 && br.top < 160) {
-                  return b;
-                }
-              }
-              return null;
+                var cx = r.left + r.width / 2;
+                var cy = r.top + r.height / 2;
+                var opt = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, view: window };
+                if (typeof PointerEvent !== 'undefined') el.dispatchEvent(new PointerEvent('pointerdown', opt));
+                el.dispatchEvent(new MouseEvent('mousedown', opt));
+                if (typeof PointerEvent !== 'undefined') el.dispatchEvent(new PointerEvent('pointerup', opt));
+                el.dispatchEvent(new MouseEvent('mouseup', opt));
+                el.dispatchEvent(new MouseEvent('click', opt));
+              } catch (e) {}
+              try { el.click(); } catch (e) {}
             }
 
-            function installCloseGuard() {
+            function unlockDom() {
+              if (lockedRoot) {
+                lockedRoot.classList.remove('dy-dual-root');
+              }
+              var old = document.querySelectorAll('.dy-dual-root');
+              for (var i = 0; i < old.length; i++) old[i].classList.remove('dy-dual-root');
+              var under = document.querySelectorAll('.dy-under-hide');
+              for (var j = 0; j < under.length; j++) under[j].classList.remove('dy-under-hide');
+              if (document.documentElement) document.documentElement.classList.remove('dy-locked');
+              if (document.body) document.body.classList.remove('dy-locked');
+              lockedRoot = null;
+            }
+
+            function applyLock(root) {
+              ensureStyle();
+              if (lockedRoot && lockedRoot !== root) lockedRoot.classList.remove('dy-dual-root');
+              lockedRoot = root;
+              root.classList.add('dy-dual-root');
+              if (document.documentElement) document.documentElement.classList.add('dy-locked');
+              if (document.body) document.body.classList.add('dy-locked');
+
+              var feedNodes = document.querySelectorAll('[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"],#douyin-left-container,[data-e2e="nav"]');
+              for (var i = 0; i < feedNodes.length; i++) {
+                var el = feedNodes[i];
+                if (el === root || el.contains(root) || root.contains(el)) continue;
+                if (el.querySelector && el.querySelector('[role="dialog"], video, iframe')) continue;
+                el.classList.add('dy-under-hide');
+              }
+              var av = findAvatarUrl();
+              if (av) reportAvatar(av);
+            }
+
+            function installGuard() {
               if (guardInstalled) return;
               guardInstalled = true;
               document.addEventListener('click', function (e) {
-                if (mode !== 'chat' || !locked) return;
-                if (!isDualChatView()) return;
-                var target = e.target;
-                if (!target) return;
-                if (target.closest && target.closest(
-                  '[role="dialog"], [class*="video"], [class*="Video"], [class*="player"], [class*="Player"], [class*="modal"], [class*="Modal"]'
-                )) {
-                  return;
-                }
-                var r = target.getBoundingClientRect ? target.getBoundingClientRect() : { top: 999 };
+                if (!lockedRoot || (mode !== 'enter_chat' && mode !== 'locked_chat')) return;
+                var t = e.target;
+                if (!t) return;
+                if (t.closest && t.closest('[role="dialog"],[class*="video"],[class*="player"],[class*="modal"]')) return;
+                var r = t.getBoundingClientRect ? t.getBoundingClientRect() : { top: 999 };
                 if (r.top > 130) return;
-                var aria = (target.getAttribute && (target.getAttribute('aria-label') || target.getAttribute('title'))) || '';
-                var txt = (target.innerText || '').trim();
-                var cls = String(target.className || '');
-                var isTopClose = aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0 ||
-                                  txt === '×' || txt === '✕' || txt === 'X' ||
-                                  /close-btn|closeBtn|drawer-close|CloseButton/i.test(cls);
-                if (isTopClose) {
+                var aria = (t.getAttribute && (t.getAttribute('aria-label') || t.getAttribute('title'))) || '';
+                var txt = (t.innerText || '').trim();
+                var cls = String(t.className || '');
+                var isClose = aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0 ||
+                              txt === '×' || txt === '✕' || txt === 'X' ||
+                              /close-btn|closeBtn|drawer-close|CloseButton/i.test(cls);
+                if (isClose) {
                   e.preventDefault();
                   e.stopPropagation();
-                  log('blocked dual-chat top close');
                 }
               }, true);
             }
 
-            function applyLoginMode() {
-              if (is404Page()) {
-                notify404();
-                return;
-              }
-              if (isVerificationFlow()) {
-                notifyFlow('verifying');
-                return;
-              }
-              var href = (location.href || '').toLowerCase();
-              var onLoginOrAuth = href.indexOf('login') >= 0 || href.indexOf('passport') >= 0 || href.indexOf('sso') >= 0;
-              if (onLoginOrAuth) {
-                notifyFlow('login_popup');
-                return;
-              }
-              notifyFlow('idle');
+            function doLoginMode() {
+              if (is404()) { report404(); return; }
+              if (isVerify()) { reportFlow('verifying'); return; }
+              if (isLoginModal()) { reportFlow('login_popup'); return; }
+              reportFlow('idle');
 
+              var av = findAvatarUrl();
+              if (av) reportAvatar(av);
+
+              var btn = findLoginBtn();
+              if (!btn && (av || hasAvatarDom()) && pageStartedTs > 0 && Date.now() - pageStartedTs > 1500) {
+                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(true, 'dom'); } catch (e) {}
+                return;
+              }
               var now = Date.now();
-              if (now - lastClickTime > 2500) {
-                var btn = findLoginEntry();
-                if (btn) {
-                  lastClickTime = now;
-                  tryClick(btn);
-                }
+              if (btn && now - lastClickTs > 1500) {
+                lastClickTs = now;
+                clickEl(btn);
               }
             }
 
-            function applyChatMode() {
-              installCloseGuard();
+            function doExtractAvatarMode() {
+              var av = findAvatarUrl();
+              if (av) {
+                reportAvatar(av);
+                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(true, 'dom'); } catch (e) {}
+                return;
+              }
+              if (isVerify() || isLoginModal()) return;
+              var btn = findLoginBtn();
+              if (btn && !hasAvatarDom() && Date.now() - pageStartedTs > 2000) {
+                sawLoggedOut = true;
+                try { if (window.DyBridge && window.DyBridge.onLoginStateChanged) window.DyBridge.onLoginStateChanged(false, 'no_avatar'); } catch (e) {}
+              }
+            }
 
-              if (is404Page()) {
-                notify404();
-                notifyChatLost('404');
-                return;
-              }
-              if (isVerificationFlow()) {
-                notifyFlow('verifying');
-                return;
-              }
-              if (isVideoPlayerActive()) {
-                return;
-              }
+            function doEnterChatMode() {
+              installGuard();
+              if (is404()) { report404(); return; }
+              if (isVerify()) { reportFlow('verifying'); return; }
+              if (isLoginModal()) { reportFlow('login_popup'); return; }
+              if (isVideoOverlay()) return;
 
-              if (isDualChatView()) {
-                if (!locked) {
-                  locked = true;
-                  log('dual chat view locked');
-                }
-                notifyChatReady();
+              var root = findDualRoot();
+              if (root) {
+                applyLock(root);
+                reportDual(findAvatarUrl());
                 return;
-              }
-
-              if (locked) {
-                locked = false;
-                notifyChatLost('left_dual_chat');
               }
 
               var now = Date.now();
-              if (now - lastClickTime < 1400) return;
-
-              var drawer = findHalfDrawer();
+              if (now - lastClickTs < 1000) return;
+              var drawer = findDrawer();
               if (drawer) {
-                var exp = findExpandButton(drawer);
+                var exp = findExpandBtn(drawer);
                 if (exp) {
-                  lastClickTime = now;
-                  log('click drawer expand button');
-                  tryClick(exp);
+                  lastClickTs = now;
+                  clickEl(exp);
                 }
                 return;
               }
+              var msg = findMsgEntry();
+              if (msg) {
+                lastClickTs = now;
+                clickEl(msg);
+              }
+            }
 
-              var msgBtn = findMessageEntry();
-              if (msgBtn) {
-                lastClickTime = now;
-                log('click home message entry');
-                tryClick(msgBtn);
+            function doLockedChatMode() {
+              installGuard();
+              if (isVideoOverlay()) return;
+              if (isVerify()) { reportFlow('verifying'); return; }
+              if (isLoginModal()) { reportFlow('login_popup'); return; }
+              if (is404()) { report404(); return; }
+
+              var root = findDualRoot();
+              if (root) {
+                applyLock(root);
+                return;
+              }
+              if (lockedRoot) {
+                unlockDom();
+                reportLost();
               }
             }
 
             function apply() {
               if (!document.documentElement) return;
-              if (mode === 'chat') {
-                applyChatMode();
-              } else {
-                applyLoginMode();
+              ensureStyle();
+              if (mode === 'login') {
+                doLoginMode();
+              } else if (mode === 'extract_avatar') {
+                doExtractAvatarMode();
+              } else if (mode === 'enter_chat') {
+                doEnterChatMode();
+              } else if (mode === 'locked_chat') {
+                doLockedChatMode();
               }
             }
 
+            function schedule() {
+              if (timer) return;
+              timer = setTimeout(function () {
+                timer = null;
+                apply();
+              }, 180);
+            }
+
             window.__dySetMode = function (m) {
-              mode = (m === 'chat') ? 'chat' : 'login';
-              if (mode !== 'chat') locked = false;
+              if (m !== 'locked_chat' && m !== 'enter_chat') unlockDom();
+              mode = m || 'login';
+              lastClickTs = 0;
+              pageStartedTs = Date.now();
               apply();
             };
 
             window.__dyApplyNow = apply;
 
-            window.__dyOpenMessages = function () {
-              mode = 'chat';
-              locked = false;
-              apply();
-              return 'started';
-            };
-
-            window.__dyLockedBack = function () {
-              var modalClosers = document.querySelectorAll(
-                '[role="dialog"] [aria-label*="关闭"], ' +
-                '[class*="video"] [class*="close"], [class*="player"] [class*="close"], ' +
-                '[class*="modal"] [class*="close"]'
-              );
-              for (var i = 0; i < modalClosers.length; i++) {
-                if (isVisible(modalClosers[i])) {
-                  modalClosers[i].click();
-                  return 'video_closed';
-                }
-              }
-              if (isDualChatView()) {
-                var chatInput = findChatInput();
-                if (chatInput) {
-                  var backBtn = findChatDetailBackButton();
-                  if (backBtn) {
-                    backBtn.click();
-                    return 'to_list';
+            window.__dyBackInChat = function () {
+              if (isVideoOverlay()) {
+                var closers = document.querySelectorAll(
+                  '[role="dialog"] [aria-label*="关闭"], [class*="video"] [class*="close"], ' +
+                  '[class*="player"] [class*="close"], [class*="modal"] [class*="close"], ' +
+                  '[aria-label*="关闭"], [class*="close-btn"]'
+                );
+                for (var i = 0; i < closers.length; i++) {
+                  if (vis(closers[i])) {
+                    clickEl(closers[i]);
+                    return 'video_closed';
                   }
                 }
-                return 'stay';
+                try {
+                  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
+                } catch (e) {}
+                return 'video_closed';
+              }
+              if (lockedRoot) {
+                var inp = findChatInput();
+                if (inp) {
+                  var cands = document.querySelectorAll(
+                    'button[aria-label*="返回"], [aria-label*="返回"], [data-e2e*="back"], ' +
+                    '[class*="back-btn"], [class*="backBtn"], [class*="header-back"]'
+                  );
+                  for (var j = 0; j < cands.length; j++) {
+                    if (!vis(cands[j])) continue;
+                    var r = cands[j].getBoundingClientRect();
+                    if (r.left > window.innerWidth * 0.25 && r.top < 160) {
+                      clickEl(cands[j]);
+                      return 'to_list';
+                    }
+                  }
+                }
               }
               return 'stay';
             };
 
-            function scheduleApply() {
-              if (scheduledTimer) return;
-              scheduledTimer = setTimeout(function () {
-                scheduledTimer = null;
-                apply();
-              }, 150);
-            }
+            window.__dyHandleLoginBack = function () {
+              if (isVerify() || isLoginModal()) {
+                var closers = document.querySelectorAll('[aria-label*="关闭"], [class*="close-btn"], [class*="closeBtn"], [class*="CloseButton"]');
+                for (var i = 0; i < closers.length; i++) {
+                  if (vis(closers[i])) {
+                    clickEl(closers[i]);
+                    return 'closed';
+                  }
+                }
+                return 'stay';
+              }
+              return 'back_shell';
+            };
+
+            window.__dyCheckLoggedIn = function () {
+              if (isVerify() || isLoginModal()) return '0';
+              var btn = findLoginBtn();
+              if (!btn && (findAvatarUrl() || hasAvatarDom())) return '1';
+              return '0';
+            };
 
             try {
               ['pushState', 'replaceState'].forEach(function (fn) {
@@ -766,20 +824,19 @@ jobs:
                 if (orig && !orig.__dyPatched) {
                   history[fn] = function () {
                     var ret = orig.apply(this, arguments);
-                    scheduleApply();
+                    pageStartedTs = Date.now();
+                    schedule();
                     return ret;
                   };
                   history[fn].__dyPatched = true;
                 }
               });
             } catch (e) {}
-            window.addEventListener('popstate', scheduleApply);
-            window.addEventListener('hashchange', scheduleApply);
+            window.addEventListener('popstate', schedule);
+            window.addEventListener('hashchange', schedule);
 
             try {
-              var obs = new MutationObserver(function () {
-                scheduleApply();
-              });
+              var obs = new MutationObserver(function () { schedule(); });
               obs.observe(document.documentElement, {
                 childList: true,
                 subtree: true,
@@ -790,14 +847,11 @@ jobs:
             } catch (e) {}
 
             if (document.readyState === 'loading') {
-              document.addEventListener('DOMContentLoaded', function () {
-                setTimeout(apply, 80);
-              });
+              document.addEventListener('DOMContentLoaded', function () { setTimeout(apply, 80); });
             } else {
               setTimeout(apply, 80);
             }
-            setTimeout(apply, 700);
-            setInterval(apply, 800);
+            setInterval(apply, 900);
           })();
           EOF
 
@@ -812,7 +866,12 @@ jobs:
           import android.content.Intent;
           import android.content.pm.PackageManager;
           import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.graphics.Canvas;
           import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.graphics.PorterDuff;
+          import android.graphics.PorterDuffXfermode;
           import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
@@ -841,83 +900,84 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import android.widget.FrameLayout;
+          import android.widget.ImageView;
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import android.widget.Toast;
           import java.io.ByteArrayOutputStream;
           import java.io.InputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
 
           public class MainActivity extends Activity {
-              private static final int MODE_UNLOGGED = 0;
-              private static final int MODE_LOGIN_FLOW = 1;
-              private static final int MODE_LOCKED_CHAT = 2;
+              private static final int ST_CHECKING = 0;
+              private static final int ST_UNLOGGED = 1;
+              private static final int ST_LOGGING_IN = 2;
+              private static final int ST_ENTERING_CHAT = 3;
+              private static final int ST_CHAT_LOCKED = 4;
+              private static final int ST_VIDEO_PLAYING = 5;
 
-              private static final int REQ_CAMERA = 1001;
-              private static final int REQ_FILE_CHOOSER = 1002;
+              private static final int REQ_PERM = 2001;
+              private static final int REQ_FILE = 2002;
 
-              private static final String UA_DESKTOP =
+              private static final String UA =
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
-              private FrameLayout rootContainer;
+              private FrameLayout root;
               private WebView webView;
-              private FrameLayout popupContainer;
+              private FrameLayout popupBox;
               private WebView popupWebView;
-              private FrameLayout unloggedOverlay;
-              private FrameLayout loadingOverlay;
-              private TextView settingsTopButton;
-
-              private FrameLayout customViewContainer;
+              private FrameLayout customBox;
               private View customView;
-              private WebChromeClient.CustomViewCallback customViewCallback;
+              private WebChromeClient.CustomViewCallback customCallback;
 
-              private final Handler mainHandler = new Handler(Looper.getMainLooper());
-              private int currentMode = MODE_UNLOGGED;
-              private boolean isLoggedIn = false;
-              private boolean webViewLoaded = false;
-              private boolean pendingOpenMessages = false;
-              private boolean isVerifying = false;
-              private boolean isLoginPopup = false;
+              private FrameLayout shellOverlay;
+              private FrameLayout loadingOverlay;
+              private ImageView avatarImg;
+              private TextView avatarPh;
+              private TextView actionBtn;
+              private TextView settingsBtn;
+
+              private int state = ST_CHECKING;
+              private boolean loggedIn = false;
               private boolean chatLocked = false;
-              private boolean isRecovering404 = false;
-              private long lastBackPressTime = 0;
-              private String injectJsCache = null;
+              private boolean verifying = false;
+              private boolean loginModal = false;
+              private boolean webStarted = false;
+              private boolean transitioning = false;
+              private int stateBeforeVideo = ST_CHAT_LOCKED;
 
-              private PermissionRequest pendingPermissionRequest = null;
-              private ValueCallback<Uri[]> pendingFileCallback = null;
+              private long lastBackTs = 0;
+              private long last404Reload = 0;
+              private String avatarUrlCache = "";
+              private String injectJs = "";
+
+              private PermissionRequest pendingPermission;
+              private ValueCallback<Uri[]> pendingFile;
+
+              private final Handler ui = new Handler(Looper.getMainLooper());
 
               private int dp(int v) {
-                  return (int) TypedValue.applyDimension(
-                      TypedValue.COMPLEX_UNIT_DIP,
-                      v,
-                      getResources().getDisplayMetrics()
-                  );
+                  return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
               }
 
-              private GradientDrawable makeBg(int color, int radiusDp, int strokeColor) {
-                  GradientDrawable bg = new GradientDrawable();
-                  bg.setColor(color);
-                  bg.setCornerRadius(dp(radiusDp));
-                  if (strokeColor != 0) {
-                      bg.setStroke(dp(1), strokeColor);
-                  }
-                  return bg;
+              private GradientDrawable ovalBg(int fill, int stroke) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setShape(GradientDrawable.OVAL);
+                  d.setColor(fill);
+                  if (stroke != 0) d.setStroke(dp(2), stroke);
+                  return d;
               }
 
-              private TextView makeButton(String text, int bgColor, int textColor, int strokeColor) {
-                  TextView tv = new TextView(this);
-                  tv.setText(text);
-                  tv.setTextColor(textColor);
-                  tv.setTextSize(16);
-                  tv.setTypeface(Typeface.DEFAULT_BOLD);
-                  tv.setGravity(Gravity.CENTER);
-                  tv.setPadding(dp(20), dp(12), dp(20), dp(12));
-                  tv.setBackground(makeBg(bgColor, 24, strokeColor));
-                  tv.setClickable(true);
-                  tv.setFocusable(true);
-                  return tv;
+              private GradientDrawable roundBg(int fill, int radius, int stroke) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(fill);
+                  d.setCornerRadius(dp(radius));
+                  if (stroke != 0) d.setStroke(dp(1), stroke);
+                  return d;
               }
 
-              private boolean checkCookieLoggedIn() {
+              private boolean hasLoginCookie() {
                   try {
                       String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
                       if (ck == null) return false;
@@ -927,7 +987,7 @@ jobs:
                   }
               }
 
-              private boolean isVerificationUrl(String url) {
+              private boolean isVerifyUrl(String url) {
                   if (url == null) return false;
                   String u = url.toLowerCase();
                   return u.contains("verify") || u.contains("captcha") || u.contains("challenge") ||
@@ -936,315 +996,280 @@ jobs:
                          u.contains("passport") || u.contains("auth");
               }
 
-              private boolean isInvalidPrivatePath(String url) {
-                  if (url == null) return false;
-                  String u = url.toLowerCase();
-                  return u.contains("/messages") || u.contains("/message/") ||
-                         u.contains("/im/") || u.contains("/chat/");
-              }
-
-              private String loadInjectJs() {
-                  if (injectJsCache != null) return injectJsCache;
+              private String getInjectJs() {
+                  if (!injectJs.isEmpty()) return injectJs;
                   try {
                       InputStream is = getAssets().open("inject.js");
                       ByteArrayOutputStream baos = new ByteArrayOutputStream();
                       byte[] buf = new byte[4096];
                       int n;
-                      while ((n = is.read(buf)) != -1) {
-                          baos.write(buf, 0, n);
-                      }
+                      while ((n = is.read(buf)) != -1) baos.write(buf, 0, n);
                       is.close();
-                      injectJsCache = new String(baos.toByteArray(), "UTF-8");
+                      injectJs = new String(baos.toByteArray(), "UTF-8");
                   } catch (Exception e) {
-                      injectJsCache = "";
+                      injectJs = "";
                   }
-                  return injectJsCache;
+                  return injectJs;
               }
 
-              private void injectModeScript() {
-                  if (webView == null) return;
-                  String js = loadInjectJs();
-                  if (js.length() > 0) {
-                      webView.evaluateJavascript(js, null);
-                  }
-                  String modeStr = (currentMode == MODE_LOCKED_CHAT) ? "chat" : "login";
-                  webView.evaluateJavascript(
-                      "if(window.__dySetMode){window.__dySetMode('" + modeStr + "');}",
-                      null
-                  );
+              private String modeForState() {
+                  if (state == ST_LOGGING_IN) return "login";
+                  if (state == ST_ENTERING_CHAT) return "enter_chat";
+                  if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) return "locked_chat";
+                  if (state == ST_UNLOGGED && loggedIn) return "extract_avatar";
+                  return "login";
               }
 
-              private void openMessagesChain() {
-                  if (webView == null) return;
-                  String u = webView.getUrl();
-                  if (u == null || !u.startsWith("https://www.douyin.com") || isInvalidPrivatePath(u)) {
-                      pendingOpenMessages = true;
-                      try {
-                          webView.stopLoading();
-                          webView.clearHistory();
-                      } catch (Exception e) {}
+              private void injectInto(WebView wv, String mode) {
+                  if (wv == null) return;
+                  String js = getInjectJs();
+                  if (!js.isEmpty()) wv.evaluateJavascript(js, null);
+                  wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('" + mode + "');}", null);
+              }
+
+              private void injectCurrent() {
+                  if (webView != null) injectInto(webView, modeForState());
+                  if (popupWebView != null && popupBox != null && popupBox.getVisibility() == View.VISIBLE) {
+                      String pm = (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING)
+                          ? "locked_chat" : modeForState();
+                      injectInto(popupWebView, pm);
+                  }
+              }
+
+              private void updateAvatarBitmap(Bitmap bmp) {
+                  if (avatarImg == null || avatarPh == null) return;
+                  if (bmp != null) {
+                      avatarImg.setImageBitmap(bmp);
+                      avatarImg.setVisibility(View.VISIBLE);
+                      avatarPh.setVisibility(View.GONE);
+                  } else {
+                      avatarImg.setImageDrawable(null);
+                      avatarImg.setVisibility(View.GONE);
+                      avatarPh.setVisibility(View.VISIBLE);
+                      avatarPh.setText(loggedIn ? "抖音" : "头像");
+                  }
+              }
+
+              private Bitmap cropCircle(Bitmap src) {
+                  if (src == null) return null;
+                  int w = src.getWidth();
+                  int h = src.getHeight();
+                  int d = Math.min(w, h);
+                  Bitmap out = Bitmap.createBitmap(d, d, Bitmap.Config.ARGB_8888);
+                  Canvas c = new Canvas(out);
+                  Paint p = new Paint();
+                  p.setAntiAlias(true);
+                  c.drawCircle(d / 2f, d / 2f, d / 2f, p);
+                  p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+                  int left = (w - d) / 2;
+                  int top = (h - d) / 2;
+                  c.drawBitmap(src, -left, -top, p);
+                  return out;
+              }
+
+              private void downloadAvatar(final String url) {
+                  if (url == null || !url.startsWith("http")) return;
+                  new Thread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+                              conn.setConnectTimeout(6000);
+                              conn.setReadTimeout(6000);
+                              conn.setRequestProperty("User-Agent", UA);
+                              String ck = CookieManager.getInstance().getCookie("https://www.douyin.com");
+                              if (ck != null) conn.setRequestProperty("Cookie", ck);
+                              InputStream is = conn.getInputStream();
+                              final Bitmap bmp = cropCircle(BitmapFactory.decodeStream(is));
+                              is.close();
+                              conn.disconnect();
+                              if (bmp != null) {
+                                  ui.post(new Runnable() {
+                                      @Override
+                                      public void run() {
+                                          updateAvatarBitmap(bmp);
+                                      }
+                                  });
+                              }
+                          } catch (Exception e) {
+                              Log.d("DyClean", "avatar download failed");
+                          }
+                      }
+                  }).start();
+              }
+
+              private void applyState() {
+                  boolean inCustom = customView != null;
+                  boolean inPopup = popupBox != null && popupBox.getVisibility() == View.VISIBLE;
+
+                  boolean showShell = !inCustom && !inPopup && (state == ST_CHECKING || state == ST_UNLOGGED);
+                  shellOverlay.setVisibility(showShell ? View.VISIBLE : View.GONE);
+
+                  if (state == ST_CHECKING) {
+                      actionBtn.setVisibility(View.INVISIBLE);
+                  } else if (state == ST_UNLOGGED) {
+                      actionBtn.setVisibility(View.VISIBLE);
+                      actionBtn.setText(loggedIn ? "进入私信" : "登录");
+                  }
+
+                  boolean webVisible = !inCustom && (state == ST_LOGGING_IN || state == ST_ENTERING_CHAT ||
+                      state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || (state == ST_UNLOGGED && loggedIn) || inPopup);
+                  webView.setVisibility(webVisible ? View.VISIBLE : View.INVISIBLE);
+
+                  boolean showLoading = !inCustom && !inPopup && state == ST_ENTERING_CHAT &&
+                      !verifying && !loginModal;
+                  loadingOverlay.setVisibility(showLoading ? View.VISIBLE : View.GONE);
+              }
+
+              private void setState(int st) {
+                  state = st;
+                  applyState();
+                  injectCurrent();
+              }
+
+              private void enterChatSilently() {
+                  if (transitioning) return;
+                  transitioning = true;
+                  ui.postDelayed(new Runnable() {
+                      @Override
+                      public void run() {
+                          transitioning = false;
+                      }
+                  }, 1500);
+
+                  loggedIn = true;
+                  chatLocked = false;
+                  verifying = false;
+                  loginModal = false;
+                  state = ST_ENTERING_CHAT;
+                  applyState();
+
+                  String url = webView.getUrl();
+                  if (url == null || !url.startsWith("https://www.douyin.com")) {
+                      webStarted = true;
                       webView.loadUrl("https://www.douyin.com/");
                   } else {
-                      injectModeScript();
-                      webView.evaluateJavascript(
-                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
-                          "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                          null
-                      );
+                      injectInto(webView, "enter_chat");
                   }
               }
 
-              private void recoverFrom404() {
-                  if (isRecovering404 || webView == null) return;
-                  isRecovering404 = true;
+              private void startLoginFlow() {
+                  loggedIn = false;
                   chatLocked = false;
-                  Log.d("DyPureChat", "recoverFrom404 triggered");
-                  setLoadingOverlayVisible(true);
+                  verifying = false;
+                  loginModal = false;
+                  state = ST_LOGGING_IN;
+                  applyState();
+                  if (!webStarted) {
+                      webStarted = true;
+                      webView.loadUrl("https://www.douyin.com/");
+                  } else {
+                      String url = webView.getUrl();
+                      if (url == null || !url.startsWith("https://www.douyin.com")) {
+                          webView.loadUrl("https://www.douyin.com/");
+                      } else {
+                          injectInto(webView, "login");
+                      }
+                  }
+              }
+
+              private void logoutAndReset() {
+                  loggedIn = false;
+                  chatLocked = false;
+                  verifying = false;
+                  loginModal = false;
+                  avatarUrlCache = "";
+                  updateAvatarBitmap(null);
+                  closePopup();
+                  hideCustom();
+                  try {
+                      CookieManager.getInstance().removeAllCookies(null);
+                      CookieManager.getInstance().flush();
+                      WebStorage.getInstance().deleteAllData();
+                      webView.clearCache(true);
+                      webView.clearHistory();
+                  } catch (Exception e) {}
+                  webStarted = false;
+                  webView.loadUrl("about:blank");
+                  state = ST_UNLOGGED;
+                  applyState();
+              }
+
+              private void handle404() {
+                  long now = System.currentTimeMillis();
+                  if (state != ST_ENTERING_CHAT && state != ST_CHAT_LOCKED) return;
+                  if (now - last404Reload < 3500) return;
+                  last404Reload = now;
+                  chatLocked = false;
+                  verifying = false;
+                  loginModal = false;
+                  state = ST_ENTERING_CHAT;
+                  applyState();
                   try {
                       webView.stopLoading();
                       webView.clearHistory();
-                      pendingOpenMessages = true;
-                      webView.loadUrl("https://www.douyin.com/");
                   } catch (Exception e) {}
-                  mainHandler.postDelayed(new Runnable() {
-                      @Override
-                      public void run() {
-                          isRecovering404 = false;
-                      }
-                  }, 3000);
+                  webStarted = true;
+                  webView.loadUrl("https://www.douyin.com/");
               }
 
-              private void setLoadingOverlayVisible(boolean visible) {
-                  if (loadingOverlay != null) {
-                      loadingOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
-                  }
-              }
-
-              private void hideCustomView() {
-                  if (customView == null) return;
+              private void closePopup() {
                   try {
-                      if (customViewContainer != null) {
-                          customViewContainer.removeView(customView);
-                          customViewContainer.setVisibility(View.GONE);
-                      }
-                      if (customViewCallback != null) {
-                          customViewCallback.onCustomViewHidden();
-                      }
-                  } catch (Exception e) {}
-                  customView = null;
-                  customViewCallback = null;
-                  updateUiForMode();
-              }
-
-              private void closePopupWindow() {
-                  try {
-                      if (popupContainer != null) {
-                          popupContainer.setVisibility(View.GONE);
-                          popupContainer.removeAllViews();
+                      if (popupBox != null) {
+                          popupBox.setVisibility(View.GONE);
+                          popupBox.removeAllViews();
                       }
                       if (popupWebView != null) {
                           popupWebView.destroy();
                           popupWebView = null;
                       }
                   } catch (Exception e) {}
+                  applyState();
               }
 
-              private void clearAuthAndReset() {
-                  closePopupWindow();
-                  hideCustomView();
+              private void hideCustom() {
+                  if (customView == null) return;
                   try {
-                      CookieManager.getInstance().removeAllCookies(null);
-                      CookieManager.getInstance().flush();
-                      WebStorage.getInstance().deleteAllData();
-                      if (webView != null) {
-                          webView.clearCache(true);
-                          webView.clearHistory();
+                      if (customBox != null) {
+                          customBox.removeView(customView);
+                          customBox.setVisibility(View.GONE);
                       }
+                      if (customCallback != null) customCallback.onCustomViewHidden();
                   } catch (Exception e) {}
-                  isLoggedIn = false;
-                  webViewLoaded = false;
-                  pendingOpenMessages = false;
-                  isVerifying = false;
-                  isLoginPopup = false;
-                  chatLocked = false;
-                  setMode(MODE_UNLOGGED);
+                  customView = null;
+                  customCallback = null;
+                  state = stateBeforeVideo;
+                  applyState();
+                  injectCurrent();
               }
 
-              private void enterLockedChat() {
-                  closePopupWindow();
-                  isLoggedIn = true;
-                  isVerifying = false;
-                  isLoginPopup = false;
-                  chatLocked = false;
-                  currentMode = MODE_LOCKED_CHAT;
-                  updateUiForMode();
-                  setLoadingOverlayVisible(true);
-                  if (webView != null) {
-                      webView.setVisibility(View.VISIBLE);
-                      openMessagesChain();
-                  }
-              }
-
-              private void enterLoginFlow() {
-                  currentMode = MODE_LOGIN_FLOW;
-                  isVerifying = false;
-                  isLoginPopup = false;
-                  chatLocked = false;
-                  updateUiForMode();
-                  setLoadingOverlayVisible(false);
-                  if (webView != null) {
-                      webView.setVisibility(View.VISIBLE);
-                      if (!webViewLoaded) {
-                          webViewLoaded = true;
-                          webView.loadUrl("https://www.douyin.com/");
-                      } else {
-                          injectModeScript();
-                      }
-                  }
-              }
-
-              private void setMode(int mode) {
-                  currentMode = mode;
-                  if (mode == MODE_UNLOGGED) {
-                      if (webView != null) webView.setVisibility(View.GONE);
-                      closePopupWindow();
-                      hideCustomView();
-                      setLoadingOverlayVisible(false);
-                  } else if (mode == MODE_LOGIN_FLOW) {
-                      enterLoginFlow();
-                  } else if (mode == MODE_LOCKED_CHAT) {
-                      enterLockedChat();
-                  }
-                  updateUiForMode();
-              }
-
-              private void updateUiForMode() {
-                  boolean inCustom = (customView != null);
-                  if (unloggedOverlay != null) {
-                      unloggedOverlay.setVisibility(!inCustom && currentMode == MODE_UNLOGGED ? View.VISIBLE : View.GONE);
-                  }
-                  if (webView != null) {
-                      webView.setVisibility(!inCustom && currentMode == MODE_UNLOGGED ? View.GONE : View.VISIBLE);
-                  }
-                  if (settingsTopButton != null) {
-                      boolean showSettings = !inCustom && currentMode == MODE_LOCKED_CHAT && chatLocked && !isVerifying && !isLoginPopup;
-                      settingsTopButton.setVisibility(showSettings ? View.VISIBLE : View.GONE);
-                  }
-                  if (loadingOverlay != null) {
-                      boolean showMask = !inCustom && currentMode == MODE_LOCKED_CHAT && !chatLocked && !isVerifying && !isLoginPopup;
-                      if (popupContainer == null || popupContainer.getVisibility() != View.VISIBLE) {
-                          loadingOverlay.setVisibility(showMask ? View.VISIBLE : View.GONE);
-                      }
-                  }
-              }
-
-              private void showLoginPromptForMessages() {
-                  AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
-                  b.setTitle("未登录");
-                  b.setMessage("使用私信功能需要先登录抖音账号。");
-                  b.setPositiveButton("去登录", new DialogInterface.OnClickListener() {
-                      @Override
-                      public void onClick(DialogInterface dialog, int which) {
-                          enterLoginFlow();
-                      }
-                  });
-                  b.setNegativeButton("取消", null);
-                  b.show();
-              }
-
-              private void showSettingsDialog() {
-                  final String[] items = new String[]{
-                      "重新进入私信界面",
-                      "刷新当前页面",
-                      "清除登录态并退出到初始界面",
-                      "关于"
-                  };
+              private void showLogoutDialog() {
+                  String[] items = loggedIn
+                      ? new String[]{"退出登录并回到壳页", "取消"}
+                      : new String[]{"清除缓存", "取消"};
                   AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
                   b.setTitle("设置");
                   b.setItems(items, new DialogInterface.OnClickListener() {
                       @Override
-                      public void onClick(DialogInterface dialog, int which) {
+                      public void onClick(DialogInterface d, int which) {
                           if (which == 0) {
-                              chatLocked = false;
-                              setLoadingOverlayVisible(true);
-                              updateUiForMode();
-                              openMessagesChain();
-                          } else if (which == 1) {
-                              if (webView != null) webView.reload();
-                          } else if (which == 2) {
-                              clearAuthAndReset();
-                              Toast.makeText(MainActivity.this, "已退出登录", Toast.LENGTH_SHORT).show();
-                          } else if (which == 3) {
-                              Toast.makeText(MainActivity.this, "抖音纯聊天套壳 v1.4（仅个人测试）", Toast.LENGTH_LONG).show();
+                              if (loggedIn) {
+                                  logoutAndReset();
+                              } else {
+                                  try {
+                                      webView.clearCache(true);
+                                      CookieManager.getInstance().removeAllCookies(null);
+                                      CookieManager.getInstance().flush();
+                                  } catch (Exception e) {}
+                                  Toast.makeText(MainActivity.this, "已清除缓存", Toast.LENGTH_SHORT).show();
+                              }
                           }
                       }
                   });
-                  b.setNegativeButton("关闭", null);
                   b.show();
               }
 
-              private void handleBackAction() {
-                  if (customView != null) {
-                      hideCustomView();
-                      return;
-                  }
-                  if (popupContainer != null && popupContainer.getVisibility() == View.VISIBLE && popupWebView != null) {
-                      if (popupWebView.canGoBack()) {
-                          popupWebView.goBack();
-                      } else {
-                          closePopupWindow();
-                      }
-                      return;
-                  }
-
-                  if (currentMode == MODE_UNLOGGED) {
-                      long now = System.currentTimeMillis();
-                      if (now - lastBackPressTime < 2000) {
-                          finish();
-                      } else {
-                          lastBackPressTime = now;
-                          Toast.makeText(this, "再按一次返回键退出", Toast.LENGTH_SHORT).show();
-                      }
-                      return;
-                  }
-
-                  if (currentMode == MODE_LOGIN_FLOW) {
-                      if (isVerifying || isLoginPopup) {
-                          Toast.makeText(this, "请先完成或关闭当前验证", Toast.LENGTH_SHORT).show();
-                          return;
-                      }
-                      if (webView != null && webView.canGoBack()) {
-                          webView.goBack();
-                          return;
-                      }
-                      setMode(MODE_UNLOGGED);
-                      return;
-                  }
-
-                  if (currentMode == MODE_LOCKED_CHAT && webView != null) {
-                      webView.evaluateJavascript(
-                          "(function(){try{return (window.__dyLockedBack && window.__dyLockedBack()) || 'stay';}catch(e){return 'stay';}})()",
-                          new ValueCallback<String>() {
-                              @Override
-                              public void onReceiveValue(String value) {
-                                  String v = value == null ? "" : value;
-                                  if (v.contains("to_list") || v.contains("video_closed")) {
-                                      return;
-                                  }
-                                  long now = System.currentTimeMillis();
-                                  if (now - lastBackPressTime < 2000) {
-                                      moveTaskToBack(true);
-                                  } else {
-                                      lastBackPressTime = now;
-                                      Toast.makeText(MainActivity.this, "已锁定私信界面，再按返回键回到桌面", Toast.LENGTH_SHORT).show();
-                                  }
-                              }
-                          }
-                      );
-                  }
-              }
-
-              private void configureWebView(WebView wv, boolean isPopup) {
+              private void configureWebView(WebView wv) {
                   WebSettings s = wv.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
@@ -1256,25 +1281,23 @@ jobs:
                   s.setSupportZoom(true);
                   s.setBuiltInZoomControls(true);
                   s.setDisplayZoomControls(false);
-                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                   s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
                   s.setAllowFileAccess(true);
                   s.setAllowContentAccess(true);
-                  s.setUserAgentString(UA_DESKTOP);
+                  s.setUserAgentString(UA);
 
                   CookieManager cm = CookieManager.getInstance();
                   cm.setAcceptCookie(true);
                   cm.setAcceptThirdPartyCookies(wv, true);
 
                   wv.setBackgroundColor(Color.parseColor("#161823"));
-                  if (!isPopup) {
-                      wv.addJavascriptInterface(new DyBridge(), "DyBridge");
-                  }
-                  wv.setWebChromeClient(createChromeClient());
-                  wv.setWebViewClient(createWebViewClient(isPopup));
+                  wv.addJavascriptInterface(new DyBridge(), "DyBridge");
+                  wv.setWebChromeClient(makeChromeClient());
+                  wv.setWebViewClient(makeWebClient());
               }
 
-              private WebChromeClient createChromeClient() {
+              private WebChromeClient makeChromeClient() {
                   return new WebChromeClient() {
                       @Override
                       public void onShowCustomView(View view, CustomViewCallback callback) {
@@ -1282,32 +1305,27 @@ jobs:
                               callback.onCustomViewHidden();
                               return;
                           }
+                          stateBeforeVideo = (state == ST_VIDEO_PLAYING) ? ST_CHAT_LOCKED : state;
+                          state = ST_VIDEO_PLAYING;
                           customView = view;
-                          customViewCallback = callback;
-                          if (customViewContainer == null) {
-                              customViewContainer = new FrameLayout(MainActivity.this);
-                              customViewContainer.setBackgroundColor(Color.BLACK);
-                              customViewContainer.setVisibility(View.GONE);
-                              customViewContainer.setElevation(dp(100));
-                              rootContainer.addView(customViewContainer, new FrameLayout.LayoutParams(
-                                  ViewGroup.LayoutParams.MATCH_PARENT,
-                                  ViewGroup.LayoutParams.MATCH_PARENT
-                              ));
+                          customCallback = callback;
+                          if (customBox == null) {
+                              customBox = new FrameLayout(MainActivity.this);
+                              customBox.setBackgroundColor(Color.BLACK);
+                              customBox.setVisibility(View.GONE);
+                              root.addView(customBox, new FrameLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                           }
-                          customViewContainer.removeAllViews();
-                          customViewContainer.addView(view, new FrameLayout.LayoutParams(
-                              ViewGroup.LayoutParams.MATCH_PARENT,
-                              ViewGroup.LayoutParams.MATCH_PARENT
-                          ));
-                          customViewContainer.setVisibility(View.VISIBLE);
-                          updateUiForMode();
-                          Log.d("DyPureChat", "onShowCustomView");
+                          customBox.removeAllViews();
+                          customBox.addView(view, new FrameLayout.LayoutParams(
+                              ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                          customBox.setVisibility(View.VISIBLE);
+                          applyState();
                       }
 
                       @Override
                       public void onHideCustomView() {
-                          hideCustomView();
-                          Log.d("DyPureChat", "onHideCustomView");
+                          hideCustom();
                       }
 
                       @Override
@@ -1315,57 +1333,53 @@ jobs:
                           runOnUiThread(new Runnable() {
                               @Override
                               public void run() {
-                                  boolean needCamera = false;
-                                  boolean needAudio = false;
+                                  boolean needCam = false;
+                                  boolean needMic = false;
                                   String[] res = request.getResources();
                                   for (int i = 0; i < res.length; i++) {
-                                      if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res[i])) needCamera = true;
-                                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res[i])) needAudio = true;
+                                      if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res[i])) needCam = true;
+                                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res[i])) needMic = true;
                                   }
-
                                   if (Build.VERSION.SDK_INT >= 23) {
                                       boolean camOk = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-                                      boolean audioOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-                                      if ((needCamera && !camOk) || (needAudio && !audioOk)) {
-                                          pendingPermissionRequest = request;
-                                          if (needCamera && needAudio) {
-                                              requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQ_CAMERA);
-                                          } else if (needCamera) {
-                                              requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+                                      boolean micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+                                      if ((needCam && !camOk) || (needMic && !micOk)) {
+                                          pendingPermission = request;
+                                          if (needCam && needMic) {
+                                              requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQ_PERM);
+                                          } else if (needCam) {
+                                              requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM);
                                           } else {
-                                              requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_CAMERA);
+                                              requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_PERM);
                                           }
                                           return;
                                       }
                                   }
-                                  request.grant(request.getResources());
+                                  request.grant(res);
                               }
                           });
                       }
 
                       @Override
                       public void onPermissionRequestCanceled(PermissionRequest request) {
-                          if (pendingPermissionRequest == request) {
-                              pendingPermissionRequest = null;
-                          }
+                          if (pendingPermission == request) pendingPermission = null;
                       }
 
                       @Override
-                      public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                          if (pendingFileCallback != null) {
-                              pendingFileCallback.onReceiveValue(null);
-                              pendingFileCallback = null;
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                          if (pendingFile != null) {
+                              pendingFile.onReceiveValue(null);
+                              pendingFile = null;
                           }
-                          pendingFileCallback = filePathCallback;
+                          pendingFile = cb;
                           try {
-                              Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                              intent.addCategory(Intent.CATEGORY_OPENABLE);
-                              intent.setType("*/*");
-                              startActivityForResult(Intent.createChooser(intent, "选择文件"), REQ_FILE_CHOOSER);
+                              Intent it = new Intent(Intent.ACTION_GET_CONTENT);
+                              it.addCategory(Intent.CATEGORY_OPENABLE);
+                              it.setType("*/*");
+                              startActivityForResult(Intent.createChooser(it, "选择文件"), REQ_FILE);
                               return true;
                           } catch (Exception e) {
-                              pendingFileCallback = null;
-                              Toast.makeText(MainActivity.this, "无法打开文件选择器", Toast.LENGTH_SHORT).show();
+                              pendingFile = null;
                               return false;
                           }
                       }
@@ -1373,23 +1387,19 @@ jobs:
                       @Override
                       public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                           try {
-                              closePopupWindow();
+                              closePopup();
                               popupWebView = new WebView(MainActivity.this);
-                              configureWebView(popupWebView, true);
-                              if (popupContainer != null) {
-                                  popupContainer.removeAllViews();
-                                  popupContainer.addView(popupWebView, new FrameLayout.LayoutParams(
-                                      ViewGroup.LayoutParams.MATCH_PARENT,
-                                      ViewGroup.LayoutParams.MATCH_PARENT
-                                  ));
-                                  popupContainer.setVisibility(View.VISIBLE);
-                              }
-                              WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
-                              transport.setWebView(popupWebView);
+                              configureWebView(popupWebView);
+                              popupBox.removeAllViews();
+                              popupBox.addView(popupWebView, new FrameLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                              popupBox.setVisibility(View.VISIBLE);
+                              WebView.WebViewTransport tr = (WebView.WebViewTransport) resultMsg.obj;
+                              tr.setWebView(popupWebView);
                               resultMsg.sendToTarget();
+                              applyState();
                               return true;
                           } catch (Exception e) {
-                              Log.e("DyPureChat", "onCreateWindow error", e);
                               return false;
                           }
                       }
@@ -1397,16 +1407,16 @@ jobs:
                       @Override
                       public void onCloseWindow(WebView window) {
                           if (window == popupWebView) {
-                              closePopupWindow();
-                              if (currentMode == MODE_LOGIN_FLOW || currentMode == MODE_LOCKED_CHAT) {
-                                  injectModeScript();
+                              closePopup();
+                              if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
+                                  injectCurrent();
                               }
                           }
                       }
                   };
               }
 
-              private WebViewClient createWebViewClient(final boolean isPopup) {
+              private WebViewClient makeWebClient() {
                   return new WebViewClient() {
                       @Override
                       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -1416,30 +1426,26 @@ jobs:
                       @Override
                       public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                           String url = request.getUrl().toString();
-                          if (url.startsWith("http://") || url.startsWith("https://")) {
-                              return false;
-                          }
+                          if (url.startsWith("http://") || url.startsWith("https://")) return false;
                           return true;
                       }
 
                       @Override
                       public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                          if (url.startsWith("http://") || url.startsWith("https://")) {
-                              return false;
-                          }
+                          if (url.startsWith("http://") || url.startsWith("https://")) return false;
                           return true;
                       }
 
                       @Override
                       public void onPageStarted(WebView view, String url, Bitmap favicon) {
                           super.onPageStarted(view, url, favicon);
-                          if (isVerificationUrl(url)) {
-                              mainHandler.post(new Runnable() {
+                          if (isVerifyUrl(url)) {
+                              verifying = true;
+                              loginModal = true;
+                              ui.post(new Runnable() {
                                   @Override
                                   public void run() {
-                                      isVerifying = true;
-                                      isLoginPopup = true;
-                                      updateUiForMode();
+                                      applyState();
                                   }
                               });
                           }
@@ -1449,65 +1455,40 @@ jobs:
                       public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                           super.onReceivedError(view, request, error);
                           if (request != null && request.isForMainFrame()) {
-                              Log.d("DyPureChat", "main frame error: " + error.getDescription());
+                              Log.d("DyClean", "main error: " + error.getDescription());
                           }
                       }
 
                       @Override
-                      public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
-                          super.onReceivedHttpError(view, request, errorResponse);
+                      public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse resp) {
+                          super.onReceivedHttpError(view, request, resp);
                           if (request != null && request.isForMainFrame()) {
-                              Log.d("DyPureChat", "main frame http error: " + errorResponse.getStatusCode());
+                              Log.d("DyClean", "main http error: " + resp.getStatusCode());
                           }
                       }
 
                       @Override
-                      public void onPageFinished(final WebView view, final String url) {
+                      public void onPageFinished(WebView view, String url) {
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
-
                           view.evaluateJavascript(
                               "(function(){var t=(document.body&&document.body.innerText)||'';return (t.indexOf('页面不见啦')>=0||t.indexOf('页面不存在')>=0||(t.indexOf('回首页看看')>=0&&t.indexOf('404')>=0))?'1':'0';})()",
                               new ValueCallback<String>() {
                                   @Override
                                   public void onReceiveValue(String value) {
-                                      if ("1".equals(value)) {
-                                          recoverFrom404();
-                                      }
+                                      if ("1".equals(value)) handle404();
                                   }
                               }
                           );
-
-                          if (!isPopup && currentMode != MODE_UNLOGGED) {
-                              injectModeScript();
-                              if (pendingOpenMessages || currentMode == MODE_LOCKED_CHAT) {
-                                  pendingOpenMessages = false;
-                                  mainHandler.postDelayed(new Runnable() {
-                                      @Override
-                                      public void run() {
-                                          if (webView != null && currentMode == MODE_LOCKED_CHAT) {
-                                              webView.evaluateJavascript(
-                                                  "if(window.__dySetMode){window.__dySetMode('chat');}" +
-                                                  "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                                                  null
-                                              );
-                                          }
-                                      }
-                                  }, 600);
-                                  mainHandler.postDelayed(new Runnable() {
-                                      @Override
-                                      public void run() {
-                                          if (webView != null && currentMode == MODE_LOCKED_CHAT) {
-                                              webView.evaluateJavascript(
-                                                  "if(window.__dySetMode){window.__dySetMode('chat');}" +
-                                                  "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                                                  null
-                                              );
-                                          }
-                                      }
-                                  }, 1800);
+                          String mode = (view == popupWebView && (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING))
+                              ? "locked_chat" : modeForState();
+                          injectInto(view, mode);
+                          ui.postDelayed(new Runnable() {
+                              @Override
+                              public void run() {
+                                  injectCurrent();
                               }
-                          }
+                          }, 700);
                       }
                   };
               }
@@ -1515,109 +1496,118 @@ jobs:
               public class DyBridge {
                   @JavascriptInterface
                   public void onLog(String msg) {
-                      Log.d("DyPureChat", String.valueOf(msg));
+                      Log.d("DyClean", String.valueOf(msg));
+                  }
+
+                  @JavascriptInterface
+                  public void onAvatarUrl(final String url) {
+                      ui.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (url != null && !url.equals(avatarUrlCache)) {
+                                  avatarUrlCache = url;
+                                  downloadAvatar(url);
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void onLoginStateChanged(final boolean ok, final String info) {
+                      ui.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (ok) {
+                                  if (!loggedIn) {
+                                      loggedIn = true;
+                                      updateAvatarBitmap(null);
+                                  }
+                                  if (state == ST_UNLOGGED && hasLoginCookie()) {
+                                      applyState();
+                                  }
+                                  if (state == ST_LOGGING_IN && !verifying && !loginModal) {
+                                      enterChatSilently();
+                                  }
+                              } else {
+                                  if (state == ST_UNLOGGED && !hasLoginCookie()) {
+                                      loggedIn = false;
+                                      updateAvatarBitmap(null);
+                                      applyState();
+                                  }
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void onFlowState(final String st) {
+                      ui.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if ("verifying".equals(st)) {
+                                  verifying = true;
+                                  loginModal = true;
+                                  if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
+                                      applyState();
+                                  }
+                              } else if ("login_popup".equals(st)) {
+                                  verifying = false;
+                                  loginModal = true;
+                                  if (state == ST_CHAT_LOCKED || state == ST_ENTERING_CHAT) {
+                                      applyState();
+                                  }
+                              } else {
+                                  boolean was = verifying || loginModal;
+                                  verifying = false;
+                                  loginModal = false;
+                                  if (was) applyState();
+                              }
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void onDualChatReady(final String avatar) {
+                      ui.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (avatar != null && !avatar.isEmpty()) {
+                                  if (!avatar.equals(avatarUrlCache)) {
+                                      avatarUrlCache = avatar;
+                                      downloadAvatar(avatar);
+                                  }
+                              }
+                              loggedIn = true;
+                              verifying = false;
+                              loginModal = false;
+                              chatLocked = true;
+                              state = ST_CHAT_LOCKED;
+                              applyState();
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void onChatLost() {
+                      ui.post(new Runnable() {
+                          @Override
+                          public void run() {
+                              if (state == ST_CHAT_LOCKED && !verifying && !loginModal) {
+                                  chatLocked = false;
+                                  state = ST_ENTERING_CHAT;
+                                  applyState();
+                                  injectCurrent();
+                              }
+                          }
+                      });
                   }
 
                   @JavascriptInterface
                   public void onPage404() {
-                      mainHandler.post(new Runnable() {
+                      ui.post(new Runnable() {
                           @Override
                           public void run() {
-                              recoverFrom404();
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onChatReady(final String stage) {
-                      mainHandler.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (currentMode == MODE_LOCKED_CHAT) {
-                                  chatLocked = true;
-                                  isVerifying = false;
-                                  isLoginPopup = false;
-                                  setLoadingOverlayVisible(false);
-                                  updateUiForMode();
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onChatLost(final String stage) {
-                      mainHandler.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (currentMode == MODE_LOCKED_CHAT) {
-                                  chatLocked = false;
-                                  setLoadingOverlayVisible(true);
-                                  updateUiForMode();
-                                  if ("404".equals(stage)) {
-                                      recoverFrom404();
-                                  } else if (webView != null && !isVerifying && !isLoginPopup) {
-                                      webView.evaluateJavascript(
-                                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
-                                          "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                                          null
-                                      );
-                                  }
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onLoginFlowState(final String state) {
-                      mainHandler.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if ("verifying".equals(state)) {
-                                  isVerifying = true;
-                                  isLoginPopup = true;
-                                  setLoadingOverlayVisible(false);
-                              } else if ("login_popup".equals(state)) {
-                                  isVerifying = false;
-                                  isLoginPopup = true;
-                                  setLoadingOverlayVisible(false);
-                              } else {
-                                  isVerifying = false;
-                                  isLoginPopup = false;
-                              }
-                              updateUiForMode();
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onLoginStateChanged(final boolean loggedIn, final String info) {
-                      mainHandler.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (loggedIn) {
-                                  boolean cookieOk = checkCookieLoggedIn();
-                                  if (cookieOk || "dom_verified".equals(info)) {
-                                      if (currentMode == MODE_LOGIN_FLOW && !isVerifying) {
-                                          enterLockedChat();
-                                      }
-                                  }
-                              } else {
-                                  if (currentMode == MODE_LOCKED_CHAT && !checkCookieLoggedIn()) {
-                                      clearAuthAndReset();
-                                  }
-                              }
-                          }
-                      });
-                  }
-
-                  @JavascriptInterface
-                  public void onLoginRequired() {
-                      mainHandler.post(new Runnable() {
-                          @Override
-                          public void run() {
-                              if (currentMode == MODE_LOCKED_CHAT && !checkCookieLoggedIn()) {
-                                  clearAuthAndReset();
-                              }
+                              handle404();
                           }
                       });
                   }
@@ -1635,88 +1625,28 @@ jobs:
                       w.setNavigationBarColor(Color.parseColor("#161823"));
                   }
 
-                  rootContainer = new FrameLayout(this);
-                  rootContainer.setBackgroundColor(Color.parseColor("#161823"));
-                  rootContainer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                  root = new FrameLayout(this);
+                  root.setBackgroundColor(Color.parseColor("#161823"));
+                  root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                       @Override
                       public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
-                          int top = insets.getSystemWindowInsetTop();
-                          int bottom = insets.getSystemWindowInsetBottom();
-                          int left = insets.getSystemWindowInsetLeft();
-                          int right = insets.getSystemWindowInsetRight();
-                          v.setPadding(left, top, right, bottom);
+                          v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                              insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
                           return insets;
                       }
                   });
 
                   webView = new WebView(this);
-                  webView.setVisibility(View.GONE);
-                  configureWebView(webView, false);
-                  rootContainer.addView(webView, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT
-                  ));
+                  webView.setVisibility(View.INVISIBLE);
+                  configureWebView(webView);
+                  root.addView(webView, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-                  unloggedOverlay = new FrameLayout(this);
-                  unloggedOverlay.setBackgroundColor(Color.parseColor("#161823"));
-                  LinearLayout centerBox = new LinearLayout(this);
-                  centerBox.setOrientation(LinearLayout.VERTICAL);
-                  centerBox.setGravity(Gravity.CENTER_HORIZONTAL);
-
-                  TextView title = new TextView(this);
-                  title.setText("抖音纯聊天");
-                  title.setTextColor(Color.parseColor("#FFFFFF"));
-                  title.setTextSize(22);
-                  title.setTypeface(Typeface.DEFAULT_BOLD);
-                  title.setGravity(Gravity.CENTER);
-
-                  TextView statusLabel = new TextView(this);
-                  statusLabel.setText("极简私信模式 · 未登录");
-                  statusLabel.setTextColor(Color.parseColor("#9CA3AF"));
-                  statusLabel.setTextSize(12);
-                  statusLabel.setGravity(Gravity.CENTER);
-
-                  TextView btnLogin = makeButton("登录 / 头像", Color.parseColor("#FE2C55"), Color.WHITE, 0);
-                  TextView btnMsg = makeButton("私信", Color.parseColor("#252632"), Color.WHITE, Color.parseColor("#3E4052"));
-                  TextView btnSettings = makeButton("设置", Color.parseColor("#1F202B"), Color.parseColor("#D1D5DB"), Color.parseColor("#333546"));
-
-                  LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                  );
-                  titleLp.bottomMargin = dp(8);
-
-                  LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                  );
-                  subLp.bottomMargin = dp(36);
-
-                  LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(dp(240), dp(52));
-                  btnLp.bottomMargin = dp(16);
-
-                  centerBox.addView(title, titleLp);
-                  centerBox.addView(statusLabel, subLp);
-                  centerBox.addView(btnLogin, btnLp);
-                  centerBox.addView(btnMsg, btnLp);
-                  centerBox.addView(btnSettings, btnLp);
-
-                  FrameLayout.LayoutParams centerLp = new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      Gravity.CENTER
-                  );
-                  unloggedOverlay.addView(centerBox, centerLp);
-                  rootContainer.addView(unloggedOverlay, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT
-                  ));
-
-                  popupContainer = new FrameLayout(this);
-                  popupContainer.setBackgroundColor(Color.parseColor("#161823"));
-                  popupContainer.setVisibility(View.GONE);
-                  rootContainer.addView(popupContainer, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT
-                  ));
+                  popupBox = new FrameLayout(this);
+                  popupBox.setBackgroundColor(Color.parseColor("#161823"));
+                  popupBox.setVisibility(View.GONE);
+                  root.addView(popupBox, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                   loadingOverlay = new FrameLayout(this);
                   loadingOverlay.setBackgroundColor(Color.parseColor("#161823"));
@@ -1729,161 +1659,243 @@ jobs:
                   loadTv.setTextSize(15);
                   loadTv.setGravity(Gravity.CENTER);
                   loadingOverlay.addView(loadTv, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT
-                  ));
-                  rootContainer.addView(loadingOverlay, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT,
-                      ViewGroup.LayoutParams.MATCH_PARENT
-                  ));
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                  root.addView(loadingOverlay, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-                  btnLogin.setOnClickListener(new View.OnClickListener() {
+                  shellOverlay = new FrameLayout(this);
+                  shellOverlay.setBackgroundColor(Color.parseColor("#161823"));
+                  LinearLayout center = new LinearLayout(this);
+                  center.setOrientation(LinearLayout.VERTICAL);
+                  center.setGravity(Gravity.CENTER_HORIZONTAL);
+
+                  FrameLayout avatarBox = new FrameLayout(this);
+                  avatarBox.setBackground(ovalBg(Color.parseColor("#252632"), Color.parseColor("#3E4052")));
+                  avatarBox.setClipToOutline(true);
+                  avatarImg = new ImageView(this);
+                  avatarImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                  avatarImg.setVisibility(View.GONE);
+                  avatarBox.addView(avatarImg, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                  avatarPh = new TextView(this);
+                  avatarPh.setText("头像");
+                  avatarPh.setTextColor(Color.parseColor("#9CA3AF"));
+                  avatarPh.setTextSize(16);
+                  avatarPh.setTypeface(Typeface.DEFAULT_BOLD);
+                  avatarPh.setGravity(Gravity.CENTER);
+                  avatarBox.addView(avatarPh, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  actionBtn = new TextView(this);
+                  actionBtn.setText("登录");
+                  actionBtn.setTextColor(Color.WHITE);
+                  actionBtn.setTextSize(16);
+                  actionBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                  actionBtn.setGravity(Gravity.CENTER);
+                  actionBtn.setPadding(dp(20), dp(12), dp(20), dp(12));
+                  actionBtn.setBackground(roundBg(Color.parseColor("#FE2C55"), 24, 0));
+                  actionBtn.setClickable(true);
+
+                  center.addView(avatarBox, new LinearLayout.LayoutParams(dp(96), dp(96)));
+                  LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(dp(220), dp(48));
+                  btnLp.topMargin = dp(28);
+                  center.addView(actionBtn, btnLp);
+
+                  shellOverlay.addView(center, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+
+                  settingsBtn = new TextView(this);
+                  settingsBtn.setText("设置");
+                  settingsBtn.setTextColor(Color.parseColor("#9CA3AF"));
+                  settingsBtn.setTextSize(13);
+                  settingsBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+                  settingsBtn.setAlpha(0.75f);
+                  FrameLayout.LayoutParams setLp = new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+                  setLp.bottomMargin = dp(24);
+                  shellOverlay.addView(settingsBtn, setLp);
+
+                  root.addView(shellOverlay, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+                  setContentView(root);
+
+                  actionBtn.setOnClickListener(new View.OnClickListener() {
                       @Override
                       public void onClick(View v) {
-                          enterLoginFlow();
-                      }
-                  });
-                  btnMsg.setOnClickListener(new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          if (isLoggedIn || checkCookieLoggedIn()) {
-                              enterLockedChat();
+                          if (state != ST_UNLOGGED) return;
+                          if (loggedIn) {
+                              enterChatSilently();
                           } else {
-                              showLoginPromptForMessages();
+                              startLoginFlow();
                           }
                       }
                   });
-                  btnSettings.setOnClickListener(new View.OnClickListener() {
+
+                  settingsBtn.setOnClickListener(new View.OnClickListener() {
                       @Override
                       public void onClick(View v) {
-                          showSettingsDialog();
+                          showLogoutDialog();
                       }
                   });
 
-                  settingsTopButton = new TextView(this);
-                  settingsTopButton.setText("设置");
-                  settingsTopButton.setTextColor(Color.WHITE);
-                  settingsTopButton.setTextSize(11);
-                  settingsTopButton.setTypeface(Typeface.DEFAULT_BOLD);
-                  settingsTopButton.setGravity(Gravity.CENTER);
-                  settingsTopButton.setPadding(dp(6), dp(4), dp(6), dp(4));
-                  settingsTopButton.setAlpha(0.75f);
-                  settingsTopButton.setBackground(makeBg(Color.parseColor("#99252632"), 12, Color.parseColor("#443E4052")));
-                  settingsTopButton.setElevation(dp(16));
-                  settingsTopButton.setVisibility(View.GONE);
-                  FrameLayout.LayoutParams setLp = new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      ViewGroup.LayoutParams.WRAP_CONTENT,
-                      Gravity.END | Gravity.CENTER_VERTICAL
-                  );
-                  setLp.rightMargin = dp(4);
-                  rootContainer.addView(settingsTopButton, setLp);
-                  settingsTopButton.setOnClickListener(new View.OnClickListener() {
-                      @Override
-                      public void onClick(View v) {
-                          showSettingsDialog();
-                      }
-                  });
-
-                  setContentView(rootContainer);
-
-                  if (checkCookieLoggedIn()) {
-                      enterLockedChat();
+                  state = ST_CHECKING;
+                  if (hasLoginCookie()) {
+                      loggedIn = true;
+                      state = ST_UNLOGGED;
+                      webStarted = true;
+                      webView.loadUrl("https://www.douyin.com/");
+                      applyState();
+                      injectInto(webView, "extract_avatar");
                   } else {
-                      setMode(MODE_UNLOGGED);
+                      loggedIn = false;
+                      state = ST_UNLOGGED;
+                      applyState();
                   }
 
-                  mainHandler.postDelayed(new Runnable() {
+                  ui.postDelayed(new Runnable() {
                       @Override
                       public void run() {
-                          boolean ck = checkCookieLoggedIn();
-                          if (currentMode == MODE_UNLOGGED) {
-                              if (ck) {
-                                  enterLockedChat();
-                              }
-                          } else if (currentMode == MODE_LOGIN_FLOW) {
-                              if (ck && !isVerifying) {
-                                  String curUrl = webView == null ? null : webView.getUrl();
-                                  if (!isVerificationUrl(curUrl)) {
-                                      enterLockedChat();
-                                  }
-                              }
-                          } else if (currentMode == MODE_LOCKED_CHAT) {
-                              if (!ck) {
-                                  clearAuthAndReset();
-                              } else if (!chatLocked && !isVerifying && !isLoginPopup && !isRecovering404) {
-                                  setLoadingOverlayVisible(true);
-                                  if (webView != null) {
-                                      webView.evaluateJavascript(
-                                          "if(window.__dySetMode){window.__dySetMode('chat');}" +
-                                          "if(window.__dyOpenMessages){window.__dyOpenMessages();}",
-                                          null
-                                      );
-                                  }
-                              }
+                          if (state == ST_LOGGING_IN && !verifying && !loginModal && hasLoginCookie()) {
+                              enterChatSilently();
+                          } else if (state == ST_ENTERING_CHAT && !chatLocked && !verifying && !loginModal) {
+                              injectCurrent();
                           }
-                          mainHandler.postDelayed(this, 1500);
+                          ui.postDelayed(this, 1600);
                       }
-                  }, 1500);
+                  }, 1600);
               }
 
               @Override
-              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-                  super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-                  if (requestCode == REQ_CAMERA && pendingPermissionRequest != null) {
+              public void onRequestPermissionsResult(int req, String[] perms, int[] grants) {
+                  super.onRequestPermissionsResult(req, perms, grants);
+                  if (req == REQ_PERM && pendingPermission != null) {
                       boolean camOk = true;
-                      boolean audioOk = true;
+                      boolean micOk = true;
                       if (Build.VERSION.SDK_INT >= 23) {
                           camOk = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-                          audioOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+                          micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
                       }
-                      String[] res = pendingPermissionRequest.getResources();
+                      String[] res = pendingPermission.getResources();
                       boolean ok = true;
                       for (int i = 0; i < res.length; i++) {
                           if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res[i]) && !camOk) ok = false;
-                          if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res[i]) && !audioOk) ok = false;
+                          if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res[i]) && !micOk) ok = false;
                       }
-                      if (ok) {
-                          pendingPermissionRequest.grant(res);
-                      } else {
-                          pendingPermissionRequest.deny();
-                          Toast.makeText(this, "相机/麦克风权限被拒绝，请重试并允许权限", Toast.LENGTH_LONG).show();
+                      if (ok) pendingPermission.grant(res);
+                      else {
+                          pendingPermission.deny();
+                          Toast.makeText(this, "相机/麦克风权限被拒绝", Toast.LENGTH_SHORT).show();
                       }
-                      pendingPermissionRequest = null;
+                      pendingPermission = null;
                   }
               }
 
               @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-                  if (requestCode == REQ_FILE_CHOOSER && pendingFileCallback != null) {
-                      Uri[] results = null;
-                      if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                          results = new Uri[]{data.getData()};
+              protected void onActivityResult(int req, int res, Intent data) {
+                  super.onActivityResult(req, res, data);
+                  if (req == REQ_FILE && pendingFile != null) {
+                      Uri[] out = null;
+                      if (res == RESULT_OK && data != null && data.getData() != null) {
+                          out = new Uri[]{data.getData()};
                       }
-                      pendingFileCallback.onReceiveValue(results);
-                      pendingFileCallback = null;
+                      pendingFile.onReceiveValue(out);
+                      pendingFile = null;
                   }
               }
 
               @Override
               public void onBackPressed() {
-                  handleBackAction();
+                  if (customView != null) {
+                      hideCustom();
+                      return;
+                  }
+                  if (popupBox != null && popupBox.getVisibility() == View.VISIBLE) {
+                      if (state == ST_ENTERING_CHAT || state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
+                          if (popupWebView != null) {
+                              popupWebView.evaluateJavascript(
+                                  "(function(){try{return (window.__dyBackInChat && window.__dyBackInChat()) || 'stay';}catch(e){return 'stay';}})()",
+                                  null
+                              );
+                          }
+                          return;
+                      }
+                      if (popupWebView != null && popupWebView.canGoBack()) {
+                          popupWebView.goBack();
+                      } else {
+                          closePopup();
+                      }
+                      return;
+                  }
+
+                  if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || (state == ST_ENTERING_CHAT && chatLocked)) {
+                      webView.evaluateJavascript(
+                          "(function(){try{return (window.__dyBackInChat && window.__dyBackInChat()) || 'stay';}catch(e){return 'stay';}})()",
+                          new ValueCallback<String>() {
+                              @Override
+                              public void onReceiveValue(String value) {
+                                  String v = value == null ? "" : value;
+                                  if (v.contains("video_closed") || v.contains("to_list")) return;
+                              }
+                          }
+                      );
+                      return;
+                  }
+
+                  if (state == ST_LOGGING_IN) {
+                      if (verifying || loginModal) {
+                          if (webView != null) {
+                              webView.evaluateJavascript(
+                                  "(function(){try{return (window.__dyHandleLoginBack && window.__dyHandleLoginBack()) || 'stay';}catch(e){return 'stay';}})()",
+                                  null
+                              );
+                          }
+                          return;
+                      }
+                      state = ST_UNLOGGED;
+                      applyState();
+                      return;
+                  }
+
+                  if (state == ST_UNLOGGED || state == ST_CHECKING) {
+                      long now = System.currentTimeMillis();
+                      if (now - lastBackTs < 2000) {
+                          finish();
+                      } else {
+                          lastBackTs = now;
+                          Toast.makeText(this, "再按一次退出", Toast.LENGTH_SHORT).show();
+                      }
+                      return;
+                  }
+
+                  if (state == ST_ENTERING_CHAT) {
+                      // 不让进入中状态直接退回首页/退出
+                      return;
+                  }
               }
 
               @Override
               protected void onPause() {
                   super.onPause();
-                  if (webView != null) {
-                      CookieManager.getInstance().flush();
+                  if (webView != null) CookieManager.getInstance().flush();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (state == ST_CHAT_LOCKED && !chatLocked) {
+                      state = ST_ENTERING_CHAT;
+                      applyState();
+                      injectCurrent();
                   }
               }
 
               @Override
               protected void onDestroy() {
-                  mainHandler.removeCallbacksAndMessages(null);
-                  closePopupWindow();
-                  hideCustomView();
+                  ui.removeCallbacksAndMessages(null);
+                  closePopup();
+                  hideCustom();
                   super.onDestroy();
               }
           }
