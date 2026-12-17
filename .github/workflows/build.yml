@@ -258,9 +258,60 @@ jobs:
                 '  font-size: 15px !important;',
                 '  pointer-events: none !important;',
                 '  user-select: none !important;',
+                '}',
+                '#dy-enter-overlay .dy-ldr-wrap {',
+                '  display: flex !important; flex-direction: column !important;',
+                '  align-items: center !important; justify-content: center !important;',
+                '}',
+                '#dy-enter-overlay .dy-ldr-ring {',
+                '  width: 72px !important; height: 72px !important;',
+                '  border-radius: 50% !important; box-sizing: border-box !important;',
+                '  border: 7px solid rgba(254,44,85,0.16) !important;',
+                '  border-top-color: #FE2C55 !important;',
+                '  animation: dySpin 0.9s linear infinite !important;',
+                '}',
+                '@keyframes dySpin {',
+                '  from { transform: rotate(0deg); }',
+                '  to { transform: rotate(360deg); }',
+                '}',
+                '#dy-enter-overlay .dy-ldr-t1 {',
+                '  margin-top: 26px !important; font-size: 26px !important;',
+                '  color: #9CA3AF !important; letter-spacing: 2px !important;',
+                '}',
+                '#dy-enter-overlay .dy-ldr-t2 {',
+                '  margin-top: 16px !important; font-size: 22px !important;',
+                '  color: #6B7280 !important; letter-spacing: 6px !important;',
+                '  font-family: ui-monospace, Menlo, Consolas, monospace !important;',
+                '  text-shadow: 2px 0 0 #6B7280, 0 2px 0 #6B7280 !important;',
                 '}'
               ].join('\n');
               head.appendChild(st);
+            }
+
+            var ldrTimer = null;
+            var ldrStep = 0;
+
+            function enterOverlayHtml() {
+              return '<div class="dy-ldr-wrap">'
+                + '<div class="dy-ldr-ring"></div>'
+                + '<div class="dy-ldr-t1">正在进入私信...</div>'
+                + '<div class="dy-ldr-t2" id="dy-ldr-sub">小布丁正在吃猫条</div>'
+                + '</div>';
+            }
+
+            function startLdrDots() {
+              if (ldrTimer) return;
+              ldrTimer = setInterval(function () {
+                var sub = document.getElementById('dy-ldr-sub');
+                if (!sub) { stopLdrDots(); return; }
+                ldrStep = (ldrStep + 1) % 4;
+                var d = ldrStep === 0 ? '' : ldrStep === 1 ? '·' : ldrStep === 2 ? '··' : '···';
+                sub.textContent = '小布丁正在吃猫条' + d;
+              }, 450);
+            }
+
+            function stopLdrDots() {
+              if (ldrTimer) { clearInterval(ldrTimer); ldrTimer = null; }
             }
 
             function showEnterOverlay() {
@@ -271,16 +322,18 @@ jobs:
               if (!el) {
                 el = document.createElement('div');
                 el.id = 'dy-enter-overlay';
-                el.textContent = '正在进入私信...';
+                el.innerHTML = enterOverlayHtml();
                 document.body.appendChild(el);
               } else {
                 if (el.parentElement !== document.body) document.body.appendChild(el);
-                if (el.textContent !== '正在进入私信...') el.textContent = '正在进入私信...';
+                if (!document.getElementById('dy-ldr-sub')) el.innerHTML = enterOverlayHtml();
               }
               el.style.display = 'flex';
+              startLdrDots();
             }
 
             function hideEnterOverlay() {
+              stopLdrDots();
               var el = document.getElementById('dy-enter-overlay');
               if (el && el.parentElement) el.parentElement.removeChild(el);
             }
@@ -1206,6 +1259,7 @@ jobs:
           import android.annotation.SuppressLint;
           import android.app.Activity;
           import android.app.AlertDialog;
+          import android.content.Context;
           import android.content.DialogInterface;
           import android.content.Intent;
           import android.content.pm.PackageManager;
@@ -1258,6 +1312,7 @@ jobs:
           import android.widget.ScrollView;
           import android.widget.FrameLayout;
           import android.widget.ImageView;
+          import android.widget.ProgressBar;
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import android.widget.Toast;
@@ -1299,6 +1354,22 @@ jobs:
               private FrameLayout shellOverlay;
               private FrameLayout loadingOverlay;
               private TextView loadingText;
+              private PixelText pixelText;
+              private boolean dotsRunning = false;
+              private int dotsStep = 0;
+              private String loadingSub = "小布丁正在吃猫条";
+              private final Handler dotsHandler = new Handler(Looper.getMainLooper());
+              private final Runnable dotsTask = new Runnable() {
+                  @Override
+                  public void run() {
+                      if (pixelText != null) {
+                          dotsStep = (dotsStep + 1) % 4;
+                          String d = dotsStep == 0 ? "" : dotsStep == 1 ? "·" : dotsStep == 2 ? "··" : "···";
+                          pixelText.setText(loadingSub + d);
+                      }
+                      dotsHandler.postDelayed(this, 450);
+                  }
+              };
               private FrameLayout popupBox;
               private WebView popupWebView;
               private FrameLayout customBox;
@@ -1551,6 +1622,7 @@ jobs:
                   boolean showNativeLoading = !inCustom && !fallbackDialogShown &&
                       (state == ST_LOGGING_IN && !verifying && !loginModal && !inPopup);
                   loadingOverlay.setVisibility(showNativeLoading ? View.VISIBLE : View.GONE);
+                  if (showNativeLoading) startDots(); else stopDots();
 
                   if (inCustom && customBox != null) {
                       customBox.bringToFront();
@@ -1580,7 +1652,7 @@ jobs:
                   loginStartMs = SystemClock.uptimeMillis();
                   lastTapMs = 0;
                   state = ST_LOGGING_IN;
-                  loadingText.setText("正在打开登录...");
+                  setLoadingText("正在打开登录...");
                   applyState();
 
                   String u = webView.getUrl();
@@ -1622,7 +1694,7 @@ jobs:
                   lastTapMs = 0;
                   resetEnterPhases(PHASE_WAIT_STABLE);
                   state = ST_ENTERING_CHAT;
-                  loadingText.setText("正在进入私信...");
+                  setLoadingText("正在进入私信...");
                   applyState();
 
                   if (webView != null) {
@@ -1702,7 +1774,7 @@ jobs:
                   box.addView(input, etLp);
 
                   AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert);
-                  b.setTitle("开发日志 · v39");
+                  b.setTitle("开发日志 · v40");
                   b.setView(box);
                   b.setPositiveButton("进入", new DialogInterface.OnClickListener() {
                       @Override
@@ -1798,7 +1870,7 @@ jobs:
                       overallEnterStartMs = now;
                   }
                   state = ST_ENTERING_CHAT;
-                  loadingText.setText("正在恢复私信...");
+                  setLoadingText("正在恢复私信...");
                   enterStartMs = now;
                   pageFinishMs = 0;
                   drawerFirstSeenMs = 0;
@@ -1989,6 +2061,62 @@ jobs:
                           }
                       }
                   );
+              }
+
+              private static class PixelText extends TextView {
+                  private Bitmap pix;
+                  private static final int F = 2;
+                  PixelText(Context c) {
+                      super(c);
+                  }
+                  @Override
+                  protected void onDraw(Canvas canvas) {
+                      int w = getWidth();
+                      int h = getHeight();
+                      if (w <= 1 || h <= 1) { super.onDraw(canvas); return; }
+                      int sw = Math.max(1, w / F);
+                      int sh = Math.max(1, h / F);
+                      try {
+                          if (pix == null || pix.getWidth() != sw || pix.getHeight() != sh) {
+                              pix = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+                          }
+                          pix.eraseColor(Color.TRANSPARENT);
+                          Canvas small = new Canvas(pix);
+                          small.scale(sw / (float) w, sh / (float) h);
+                          super.onDraw(small);
+                          Paint pp = new Paint();
+                          pp.setFilterBitmap(false);
+                          pp.setAntiAlias(false);
+                          pp.setDither(false);
+                          canvas.drawBitmap(pix, null, new Rect(0, 0, w, h), pp);
+                      } catch (Throwable t) {
+                          super.onDraw(canvas);
+                      }
+                  }
+              }
+
+              private void setLoadingText(String t) {
+                  if (loadingText != null) loadingText.setText(t);
+                  boolean isLogin = t != null && t.indexOf("登录") >= 0;
+                  loadingSub = isLogin ? "紫璇正在锻炼" : "小布丁正在吃猫条";
+                  if (pixelText != null) pixelText.setText(loadingSub);
+                  startDots();
+              }
+
+              private void startDots() {
+                  if (dotsRunning) return;
+                  dotsRunning = true;
+                  dotsStep = 0;
+                  dotsHandler.post(dotsTask);
+              }
+
+              private void stopDots() {
+                  if (!dotsRunning && dotsStep == 0) {
+                      dotsHandler.removeCallbacks(dotsTask);
+                      return;
+                  }
+                  dotsRunning = false;
+                  dotsHandler.removeCallbacks(dotsTask);
               }
 
               private String devLogText() {
@@ -2620,7 +2748,7 @@ jobs:
                   center.addView(logBtn, logLp);
 
                   verTag = new TextView(this);
-                  verTag.setText("v39 · 2026.12.18");
+                  verTag.setText("v40 · 2026.12.18");
                   verTag.setTextColor(Color.parseColor("#8B93A7"));
                   verTag.setTextSize(12);
                   verTag.setGravity(Gravity.CENTER);
@@ -2641,6 +2769,17 @@ jobs:
                   loadingOverlay.setFocusable(false);
                   loadingOverlay.setFocusableInTouchMode(false);
                   loadingOverlay.setVisibility(View.GONE);
+                  LinearLayout loadWrap = new LinearLayout(this);
+                  loadWrap.setOrientation(LinearLayout.VERTICAL);
+                  loadWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+
+                  ProgressBar spin = new ProgressBar(this);
+                  try {
+                      spin.getIndeterminateDrawable().setColorFilter(
+                          Color.parseColor("#FE2C55"), PorterDuff.Mode.SRC_IN);
+                  } catch (Exception e) {}
+                  loadWrap.addView(spin, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
                   loadingText = new TextView(this);
                   loadingText.setText("正在进入私信...");
                   loadingText.setTextColor(Color.parseColor("#9CA3AF"));
@@ -2648,8 +2787,25 @@ jobs:
                   loadingText.setGravity(Gravity.CENTER);
                   loadingText.setClickable(false);
                   loadingText.setFocusable(false);
-                  loadingOverlay.addView(loadingText, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                  LinearLayout.LayoutParams ltLp = new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  ltLp.topMargin = dp(18);
+                  loadWrap.addView(loadingText, ltLp);
+
+                  pixelText = new PixelText(this);
+                  pixelText.setTextSize(16);
+                  pixelText.setTextColor(Color.parseColor("#6B7280"));
+                  pixelText.setGravity(Gravity.CENTER);
+                  pixelText.setIncludeFontPadding(false);
+                  pixelText.setLetterSpacing(0.16f);
+                  pixelText.setText(loadingSub);
+                  LinearLayout.LayoutParams pxLp = new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                  pxLp.topMargin = dp(12);
+                  loadWrap.addView(pixelText, pxLp);
+
+                  loadingOverlay.addView(loadWrap, new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                   root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
