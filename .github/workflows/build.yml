@@ -186,6 +186,7 @@ jobs:
             var filledNodes = [];
             var headerLastSig = '';
             var headerLastChangeTs = 0;
+            var headerLastCount = 0;
 
             function log(m) {
               try { if (window.DyBridge && window.DyBridge.onLog) window.DyBridge.onLog(String(m)); } catch (e) {}
@@ -410,6 +411,27 @@ jobs:
               return false;
             }
 
+            function isNewChatCandidate(el) {
+              if (!el) return false;
+              var aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') || '')) || '';
+              var cls = String(el.className || '');
+              var txt = (el.innerText || '').trim();
+              if (txt === '+' || txt === '＋') return true;
+              if (/(新建|新会话|发起|添加|create|new\s*chat)/i.test(aria + ' ' + cls)) return true;
+              return false;
+            }
+
+            function isExcludedExpand(el) {
+              if (!el) return true;
+              if (el.tagName === 'INPUT') return true;
+              var aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder'))) || '';
+              var cls = String(el.className || '');
+              if (/(搜索|search)/i.test(aria + ' ' + cls)) return true;
+              if (isCloseCandidate(el)) return true;
+              if (isNewChatCandidate(el)) return true;
+              return false;
+            }
+
             function findDrawer() {
               for (var i = 0; i < CFG.drawerSelectors.length; i++) {
                 var list = document.querySelectorAll(CFG.drawerSelectors[i]);
@@ -497,8 +519,8 @@ jobs:
               var out = [];
               var scope = drawer || document.body;
               var dRect = scope.getBoundingClientRect();
-              var topLimit = dRect.top + 105;
-              var rightZone = Math.max(dRect.right - 190, window.innerWidth * 0.55);
+              var topLimit = dRect.top + 110;
+              var rightZone = Math.max(dRect.right - 200, window.innerWidth * 0.5);
 
               for (var i = 0; i < CFG.expandSelectors.length; i++) {
                 var list = scope.querySelectorAll(CFG.expandSelectors[i]);
@@ -506,17 +528,17 @@ jobs:
                   var el = list[j];
                   if (!vis(el)) continue;
                   var r = el.getBoundingClientRect();
-                  if (r.top <= topLimit && r.left >= rightZone - 50 && !isCloseCandidate(el)) out.push(el);
+                  if (r.top <= topLimit && r.left >= rightZone - 60 && !isExcludedExpand(el)) out.push(el);
                 }
               }
 
               var closers = [];
               var nodes = scope.querySelectorAll('button, span, div, svg, a, i');
-              for (var t = 0; t < nodes.length && t < 600; t++) {
+              for (var t = 0; t < nodes.length && t < 800; t++) {
                 var nd = nodes[t];
                 if (!vis(nd)) continue;
                 var nr = nd.getBoundingClientRect();
-                if (nr.top <= topLimit + 15 && nr.left >= rightZone - 50 && isCloseCandidate(nd)) {
+                if (nr.top <= topLimit + 15 && nr.left >= rightZone - 60 && isCloseCandidate(nd)) {
                   closers.push(nd);
                 }
               }
@@ -524,17 +546,19 @@ jobs:
                 return b.getBoundingClientRect().left - a.getBoundingClientRect().left;
               });
 
+              var closeBoxRect = null;
               for (var ci = 0; ci < closers.length; ci++) {
                 var closeEl = closers[ci];
                 var closeBox = clickableContainer(closeEl);
                 var cbRect = closeBox.getBoundingClientRect();
+                if (!closeBoxRect) closeBoxRect = cbRect;
 
                 var prev = closeBox.previousElementSibling;
                 while (prev) {
-                  if (vis(prev) && prev.getBoundingClientRect().top <= topLimit + 20 && !isCloseCandidate(prev)) {
+                  if (vis(prev) && !isExcludedExpand(prev) && prev.getBoundingClientRect().top <= topLimit + 20) {
                     out.push(prev);
                     var inner0 = prev.querySelector && prev.querySelector('button, [role="button"], svg');
-                    if (inner0 && vis(inner0)) out.push(inner0);
+                    if (inner0 && vis(inner0) && !isExcludedExpand(inner0)) out.push(inner0);
                     break;
                   }
                   prev = prev.previousElementSibling;
@@ -547,15 +571,15 @@ jobs:
                     var sib = sibs[s];
                     if (sib === closeBox || sib === closeEl || closeBox.contains(sib) || sib.contains(closeBox)) continue;
                     if (!vis(sib)) continue;
-                    if (isCloseCandidate(sib)) continue;
+                    if (isExcludedExpand(sib)) continue;
                     var sr = sib.getBoundingClientRect();
-                    if (sr.width < 10 || sr.width > 70 || sr.height < 10 || sr.height > 70) continue;
-                    if (sr.top > topLimit + 20) continue;
-                    if (Math.abs(sr.top - cbRect.top) > 34) continue;
-                    if (sr.right <= cbRect.left + 12 && sr.left >= cbRect.left - 150) {
+                    if (sr.width < 8 || sr.width > 84 || sr.height < 8 || sr.height > 84) continue;
+                    if (sr.top > topLimit + 24) continue;
+                    if (Math.abs(sr.top - cbRect.top) > 38) continue;
+                    if (sr.right <= cbRect.left + 16 && sr.left >= cbRect.left - 170) {
                       out.push(sib);
                       var inner1 = sib.querySelector && sib.querySelector('button, [role="button"], svg');
-                      if (inner1 && vis(inner1)) out.push(inner1);
+                      if (inner1 && vis(inner1) && !isExcludedExpand(inner1)) out.push(inner1);
                     }
                   }
                   p = p.parentElement;
@@ -563,10 +587,10 @@ jobs:
 
                 var prev2 = closeEl.previousElementSibling;
                 while (prev2) {
-                  if (vis(prev2) && !isCloseCandidate(prev2) && prev2.getBoundingClientRect().top <= topLimit + 20) {
+                  if (vis(prev2) && !isExcludedExpand(prev2) && prev2.getBoundingClientRect().top <= topLimit + 20) {
                     out.push(prev2);
                     var inner2 = prev2.querySelector && prev2.querySelector('button, [role="button"], svg');
-                    if (inner2 && vis(inner2)) out.push(inner2);
+                    if (inner2 && vis(inner2) && !isExcludedExpand(inner2)) out.push(inner2);
                     break;
                   }
                   prev2 = prev2.previousElementSibling;
@@ -577,16 +601,27 @@ jobs:
               for (var u = 0; u < out.length; u++) {
                 var item = out[u];
                 if (!item || !vis(item)) continue;
-                if (isCloseCandidate(item)) continue;
+                if (isExcludedExpand(item)) continue;
                 var ir = item.getBoundingClientRect();
-                if (ir.width < 8 || ir.width > 78 || ir.height < 8 || ir.height > 78) continue;
+                if (ir.width < 8 || ir.width > 84 || ir.height < 8 || ir.height > 84) continue;
                 if (uniq.indexOf(item) < 0) uniq.push(item);
               }
-              uniq.sort(function (a, b) {
-                var ar = a.getBoundingClientRect();
-                var br = b.getBoundingClientRect();
-                return (ar.top - br.top) || (br.left - ar.left);
-              });
+              if (closeBoxRect) {
+                uniq.sort(function (a, b) {
+                  var ar = a.getBoundingClientRect();
+                  var br = b.getBoundingClientRect();
+                  var ad = Math.abs(ar.left - (closeBoxRect.left - 32)) + Math.abs(ar.top - closeBoxRect.top);
+                  var bd = Math.abs(br.left - (closeBoxRect.left - 32)) + Math.abs(br.top - closeBoxRect.top);
+                  if (ad !== bd) return ad - bd;
+                  return (ar.top - br.top) || (br.left - ar.left);
+                });
+              } else {
+                uniq.sort(function (a, b) {
+                  var ar = a.getBoundingClientRect();
+                  var br = b.getBoundingClientRect();
+                  return (ar.top - br.top) || (br.left - ar.left);
+                });
+              }
               return uniq;
             }
 
@@ -786,23 +821,33 @@ jobs:
             }
 
             function updateHeaderStability() {
+              var raw = document.querySelectorAll('button, a, [role="button"], img, svg');
+              var seen = [];
               var parts = [];
-              var nodes = document.querySelectorAll('button, a, [role="button"], img, svg');
               var count = 0;
-              for (var i = 0; i < nodes.length && count < 80; i++) {
-                var el = nodes[i];
+              for (var i = 0; i < raw.length && seen.length < 40; i++) {
+                var el = raw[i];
                 if (!vis(el)) continue;
-                if (el.tagName === 'SVG' && el.closest && el.closest('button, a, [role="button"]')) continue;
-                var r = el.getBoundingClientRect();
+                if (el.tagName === 'SVG' || el.tagName === 'IMG') {
+                  if (el.closest && el.closest('button, a, [role="button"]')) continue;
+                }
+                var box = el;
+                if (el.tagName !== 'BUTTON' && el.tagName !== 'A' && el.getAttribute('role') !== 'button') {
+                  box = clickableContainer(el);
+                }
+                if (seen.indexOf(box) >= 0) continue;
+                var r = box.getBoundingClientRect();
                 if (r.top > 190) continue;
                 if (r.left < window.innerWidth * 0.32) continue;
-                if (r.width < 12 || r.height < 12 || r.width > 160 || r.height > 160) continue;
+                if (r.width < 12 || r.height < 12 || r.width > 170 || r.height > 170) continue;
+                seen.push(box);
                 var ql = Math.round(r.left / 8);
                 var qt = Math.round(r.top / 8);
                 var qw = Math.round(r.width / 8);
                 var qh = Math.round(r.height / 8);
-                var dt = (el.getAttribute('data-e2e') || el.getAttribute('aria-label') || el.getAttribute('title') || '').slice(0, 6);
-                parts.push(el.tagName + ':' + ql + ',' + qt + ',' + qw + ',' + qh + ':' + dt);
+                var tag = (box.getAttribute('data-e2e') || box.getAttribute('aria-label') || box.getAttribute('title') || box.innerText || box.tagName || '')
+                  .toString().replace(/\s+/g, ' ').trim().slice(0, 10);
+                parts.push(box.tagName + ':' + ql + ',' + qt + ',' + qw + ',' + qh + ':' + tag);
                 count++;
               }
               var sig = parts.join('|');
@@ -811,6 +856,7 @@ jobs:
                 headerLastSig = sig;
                 headerLastChangeTs = now;
               }
+              headerLastCount = count;
               if (headerLastChangeTs <= 0) return 0;
               return now - headerLastChangeTs;
             }
@@ -833,7 +879,8 @@ jobs:
                 hasDualChat: !!findDualRoot(),
                 hasVideoOverlay: isVideoOverlay(),
                 locked: !!lockedRoot && document.body.contains(lockedRoot),
-                headerStableMs: stableMs
+                headerStableMs: stableMs,
+                headerItemCount: headerLastCount
               };
             }
 
@@ -875,6 +922,7 @@ jobs:
               if (prev !== mode) {
                 headerLastSig = '';
                 headerLastChangeTs = 0;
+                headerLastCount = 0;
               }
               styleOnce();
               if (document.documentElement) {
@@ -895,13 +943,14 @@ jobs:
             window.__dyResetStability = function () {
               headerLastSig = '';
               headerLastChangeTs = 0;
+              headerLastCount = 0;
             };
 
             window.__dyProbe = function () {
               try {
                 return probe();
               } catch (e) {
-                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0 };
+                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0, headerItemCount: 0 };
               }
             };
 
@@ -1129,6 +1178,9 @@ jobs:
               private long lastPhaseActionMs = 0;
               private long lastReloadInEnterMs = 0;
               private long lastLostRecoverMs = 0;
+              private long pageFinishMs = 0;
+              private long drawerFirstSeenMs = 0;
+              private int maxHeaderCount = 0;
               private int loginReloadCount = 0;
               private int enterReloadCount = 0;
               private int msgClickCount = 0;
@@ -1234,8 +1286,13 @@ jobs:
               private void injectCurrent() {
                   if (webView != null) injectMode(webView, modeForState());
                   if (popupBox != null && popupBox.getVisibility() == View.VISIBLE && popupWebView != null) {
-                      injectMode(popupWebView, (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || state == ST_ENTERING_CHAT)
-                          ? "locked_chat" : modeForState());
+                      String popMode;
+                      if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
+                          popMode = "locked_chat";
+                      } else {
+                          popMode = modeForState();
+                      }
+                      injectMode(popupWebView, popMode);
                   }
               }
 
@@ -1307,10 +1364,16 @@ jobs:
 
                   webView.setVisibility(View.VISIBLE);
 
-                  boolean showLoading = !inCustom && !inPopup &&
-                      (state == ST_LOGGING_IN || state == ST_ENTERING_CHAT) &&
-                      !verifying && !loginModal && !fallbackDialogShown;
+                  boolean showLoading = !inCustom && !fallbackDialogShown &&
+                      ((state == ST_LOGGING_IN && !verifying && !loginModal && !inPopup) ||
+                       (state == ST_ENTERING_CHAT && !verifying && !loginModal));
                   loadingOverlay.setVisibility(showLoading ? View.VISIBLE : View.GONE);
+                  if (showLoading) {
+                      loadingOverlay.bringToFront();
+                  }
+                  if (inCustom && customBox != null) {
+                      customBox.bringToFront();
+                  }
               }
 
               private void resetEnterPhases(int phase) {
@@ -1359,8 +1422,13 @@ jobs:
                   long now = SystemClock.uptimeMillis();
                   overallEnterStartMs = now;
                   enterStartMs = now;
+                  pageFinishMs = now;
                   lastReloadInEnterMs = now;
                   lastLostRecoverMs = now;
+                  drawerFirstSeenMs = 0;
+                  maxHeaderCount = 0;
+                  msgClickCount = 0;
+                  expandClickCount = 0;
                   lastTapMs = 0;
                   resetEnterPhases(PHASE_WAIT_STABLE);
                   state = ST_ENTERING_CHAT;
@@ -1440,8 +1508,18 @@ jobs:
                   chatLocked = false;
                   verifying = false;
                   loginModal = false;
+                  if (state == ST_CHAT_LOCKED) {
+                      overallEnterStartMs = now;
+                  }
                   state = ST_ENTERING_CHAT;
                   loadingText.setText("正在恢复私信...");
+                  enterStartMs = now;
+                  pageFinishMs = 0;
+                  drawerFirstSeenMs = 0;
+                  maxHeaderCount = 0;
+                  msgClickCount = 0;
+                  expandClickCount = 0;
+                  drawerSeenOnce = false;
                   resetEnterPhases(PHASE_WAIT_STABLE);
                   applyState();
                   try {
@@ -1456,8 +1534,13 @@ jobs:
                   enterReloadCount++;
                   long now = SystemClock.uptimeMillis();
                   enterStartMs = now;
+                  pageFinishMs = 0;
                   lastReloadInEnterMs = now;
                   drawerSeenOnce = false;
+                  drawerFirstSeenMs = 0;
+                  maxHeaderCount = 0;
+                  msgClickCount = 0;
+                  expandClickCount = 0;
                   resetEnterPhases(PHASE_WAIT_STABLE);
                   try {
                       webView.stopLoading();
@@ -1612,6 +1695,7 @@ jobs:
                   boolean hasVideo = o.optBoolean("hasVideoOverlay", false);
                   boolean locked = o.optBoolean("locked", false);
                   double headerStableMs = o.optDouble("headerStableMs", 0);
+                  int headerItemCount = o.optInt("headerItemCount", 0);
 
                   if (avatarUrl != null && avatarUrl.startsWith("http") && !avatarUrl.equals(avatarUrlCache)) {
                       avatarUrlCache = avatarUrl;
@@ -1679,6 +1763,7 @@ jobs:
                   }
 
                   if (state == ST_ENTERING_CHAT) {
+                      if (headerItemCount > maxHeaderCount) maxHeaderCount = headerItemCount;
                       if (is404) {
                           handle404();
                           return;
@@ -1693,7 +1778,7 @@ jobs:
                       if (hasVideo) return;
 
                       if (hasDual) {
-                          wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
+                          wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}if(window.__dyApplyLock){window.__dyApplyLock();}", null);
                           chatLocked = true;
                           verifying = false;
                           loginModal = false;
@@ -1702,37 +1787,32 @@ jobs:
                           return;
                       }
 
-                      if (overallEnterStartMs > 0 && now - overallEnterStartMs > 45000) {
+                      if (overallEnterStartMs > 0 && now - overallEnterStartMs > 42000) {
                           if (popupBox.getVisibility() == View.VISIBLE) closePopup();
-                          showTimeoutDialog("进入私信总超时", ST_UNLOGGED);
-                          return;
-                      }
-
-                      if (now - enterStartMs > 28000) {
-                          if (enterReloadCount < 2 && popupBox.getVisibility() != View.VISIBLE) {
-                              reloadEnterRoot();
-                          } else {
-                              if (popupBox.getVisibility() == View.VISIBLE) closePopup();
-                              showTimeoutDialog("进入私信超时", ST_UNLOGGED);
-                          }
+                          showTimeoutDialog("进入私信超时", ST_UNLOGGED);
                           return;
                       }
 
                       if (enterPhase == PHASE_WAIT_STABLE) {
-                          boolean layoutStable = headerStableMs >= 1600;
-                          boolean initialDelayOk = (now - enterStartMs) >= 3500;
-                          boolean ready = hasMsgEntry && !hasLogin && !isLoginMod && !isVer && layoutStable && initialDelayOk;
+                          boolean initialWaitOk = (now - enterStartMs) >= 4000;
+                          boolean pageSettled = (pageFinishMs == 0) || (now - pageFinishMs >= 3500);
+                          boolean layoutStable = headerStableMs >= 1800.0;
+                          boolean converged = headerItemCount > 0 && headerItemCount <= 10;
+                          boolean ready = initialWaitOk && pageSettled && layoutStable && hasMsgEntry && !hasLogin && !isLoginMod && !isVer && converged;
                           if (ready) {
                               resetEnterPhases(PHASE_CLICK_MSG);
                               lastPhaseActionMs = now - 2000;
-                          } else if (now - phaseStartMs > 15000) {
-                              if (hasLoginCookie() && hasMsgEntry) {
+                              return;
+                          }
+                          if (now - phaseStartMs > 18000) {
+                              if (hasMsgEntry && hasLoginCookie()) {
                                   resetEnterPhases(PHASE_CLICK_MSG);
                                   lastPhaseActionMs = now - 2000;
-                              } else if (enterReloadCount < 2) {
+                              } else if (enterReloadCount < 3) {
                                   reloadEnterRoot();
                               } else {
-                                  showTimeoutDialog("页面未就绪", ST_UNLOGGED);
+                                  resetEnterPhases(PHASE_CLICK_MSG);
+                                  lastPhaseActionMs = now - 2000;
                               }
                           }
                           return;
@@ -1741,34 +1821,33 @@ jobs:
                       if (enterPhase == PHASE_CLICK_MSG) {
                           if (hasDrawer) {
                               drawerSeenOnce = true;
+                              drawerFirstSeenMs = now;
                               resetEnterPhases(PHASE_DRAWER_STABLE);
                               return;
                           }
-                          if (msgClickCount >= 16) {
-                              if (enterReloadCount < 2) {
-                                  reloadEnterRoot();
-                              } else {
-                                  showTimeoutDialog("打开消息失败", ST_UNLOGGED);
-                              }
+                          if (now - phaseStartMs > 15000 && enterReloadCount < 3) {
+                              reloadEnterRoot();
                               return;
                           }
                           if (now - lastPhaseActionMs >= 1200) {
-                              findAndTap(wv, "msg_entry");
-                              lastPhaseActionMs = now;
-                              msgClickCount++;
+                              if (headerStableMs >= 800.0 && hasMsgEntry) {
+                                  findAndTap(wv, "msg_entry");
+                                  lastPhaseActionMs = now;
+                                  msgClickCount++;
+                              }
                           }
                           return;
                       }
 
                       if (enterPhase == PHASE_DRAWER_STABLE) {
                           if (!hasDrawer) {
-                              if (now - phaseStartMs < 1500) return;
+                              if (now - phaseStartMs < 1200) return;
                               resetEnterPhases(PHASE_CLICK_MSG);
                               lastPhaseActionMs = now - 1200;
-                              msgClickCount++;
                               return;
                           }
-                          if ((now - phaseStartMs >= 700 && hasExpand) || (now - phaseStartMs >= 3500)) {
+                          if (drawerFirstSeenMs == 0) drawerFirstSeenMs = now;
+                          if ((now - drawerFirstSeenMs >= 900 && hasExpand) || (now - drawerFirstSeenMs >= 4000)) {
                               resetEnterPhases(PHASE_CLICK_EXPAND);
                               lastPhaseActionMs = now - 1000;
                           }
@@ -1778,16 +1857,18 @@ jobs:
                       if (enterPhase == PHASE_CLICK_EXPAND) {
                           if (hasDrawer) {
                               if (expandClickCount < 4) {
-                                  if (now - lastPhaseActionMs >= 1000) {
+                                  if (now - lastPhaseActionMs >= 1000 && hasExpand) {
                                       findAndTap(wv, "drawer_expand");
                                       lastPhaseActionMs = now;
                                       expandClickCount++;
                                   }
                               } else if (now - phaseStartMs > 6000) {
-                                  if (enterReloadCount < 2) {
+                                  if (enterReloadCount < 3) {
                                       reloadEnterRoot();
                                   } else {
-                                      showTimeoutDialog("展开私信失败", ST_UNLOGGED);
+                                      resetEnterPhases(PHASE_CLICK_MSG);
+                                      lastPhaseActionMs = now - 1200;
+                                      msgClickCount++;
                                   }
                               }
                               return;
@@ -1802,20 +1883,21 @@ jobs:
                               return;
                           }
                           if (popupBox.getVisibility() == View.VISIBLE) {
-                              if (now - phaseStartMs > 8000) {
+                              if (now - phaseStartMs > 12000) {
                                   closePopup();
-                                  if (enterReloadCount < 2) reloadEnterRoot();
-                                  else showTimeoutDialog("私信加载超时", ST_UNLOGGED);
+                                  if (enterReloadCount < 3) reloadEnterRoot();
+                                  else resetEnterPhases(PHASE_CLICK_MSG);
                               }
                               return;
                           }
-                          if (now - phaseStartMs > 5000) {
-                              if (enterReloadCount < 2) {
-                                  reloadEnterRoot();
-                              } else {
-                                  resetEnterPhases(PHASE_CLICK_MSG);
-                                  msgClickCount++;
-                              }
+                          if (hasMsgEntry && !hasDrawer && now - phaseStartMs > 3500) {
+                              resetEnterPhases(PHASE_CLICK_MSG);
+                              lastPhaseActionMs = now - 1200;
+                              return;
+                          }
+                          if (now - phaseStartMs > 10000) {
+                              if (enterReloadCount < 3) reloadEnterRoot();
+                              else resetEnterPhases(PHASE_CLICK_MSG);
                           }
                           return;
                       }
@@ -2059,9 +2141,18 @@ jobs:
                           super.onPageFinished(view, url);
                           CookieManager.getInstance().flush();
                           if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                              String mode = (view == popupWebView && (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING || state == ST_ENTERING_CHAT))
-                                  ? "locked_chat" : modeForState();
+                              if (view == webView && state == ST_ENTERING_CHAT) {
+                                  pageFinishMs = SystemClock.uptimeMillis();
+                                  maxHeaderCount = 0;
+                              }
+                              String mode;
+                              if (view == popupWebView && (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING)) {
+                                  mode = "locked_chat";
+                              } else {
+                                  mode = modeForState();
+                              }
                               injectMode(view, mode);
+                              view.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
                               ui.postDelayed(new Runnable() {
                                   @Override
                                   public void run() {
@@ -2343,11 +2434,34 @@ jobs:
               @Override
               protected void onResume() {
                   super.onResume();
+                  long now = SystemClock.uptimeMillis();
                   if (state == ST_CHAT_LOCKED && !chatLocked) {
-                      state = ST_ENTERING_CHAT;
+                      overallEnterStartMs = now;
+                      enterStartMs = now;
+                      pageFinishMs = now;
+                      drawerFirstSeenMs = 0;
+                      maxHeaderCount = 0;
+                      enterReloadCount = 0;
+                      msgClickCount = 0;
+                      expandClickCount = 0;
                       resetEnterPhases(PHASE_WAIT_STABLE);
+                      state = ST_ENTERING_CHAT;
                       applyState();
                       injectCurrent();
+                      if (webView != null) {
+                          webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
+                      }
+                  } else if (state == ST_ENTERING_CHAT && !fallbackDialogShown) {
+                      overallEnterStartMs = now;
+                      enterStartMs = now;
+                      pageFinishMs = now;
+                      drawerFirstSeenMs = 0;
+                      maxHeaderCount = 0;
+                      resetEnterPhases(PHASE_WAIT_STABLE);
+                      applyState();
+                      if (webView != null) {
+                          webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
+                      }
                   }
               }
 
