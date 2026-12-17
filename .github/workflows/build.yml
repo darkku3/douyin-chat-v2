@@ -753,7 +753,7 @@ jobs:
 
               private FrameLayout rootContainer;
               private WebView webView;
-              private View unloggedOverlay;
+              private FrameLayout unloggedOverlay;
               private TextView backButton;
               private TextView settingsTopButton;
               private TextView statusLabel;
