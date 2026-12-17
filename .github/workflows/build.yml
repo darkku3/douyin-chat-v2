@@ -28,7 +28,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/35.0.1"
           PLAT_DIR="$ANDROID_HOME/platforms"
           PLAT_VER=$(ls -1 "$PLAT_DIR" 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "$PLAT_VER" ]; then
+if [ -z "$PLAT_VER" ]; then
             "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-34" >/dev/null 2>&1 || true
             PLAT_VER="android-34"
           fi
@@ -50,7 +50,7 @@ jobs:
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.CAMERA" />
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-feature android:name="android.hardware.camera" android:required="false" />
+<uses-feature android:name="android.hardware.camera" android:required="false" />
               <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
               <application
                   android:allowBackup="true"
@@ -67,7 +67,7 @@ jobs:
                       android:windowSoftInputMode="adjustResize|stateHidden">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
+<category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
               </application>
@@ -96,7 +96,7 @@ jobs:
                 '[class*="account-login"]',
                 '[class*="semi-modal"]',
                 '[class*="auxo-modal"]'
-              ],
+],
               msgEntrySelectors: [
                 '[data-e2e="message"]',
                 '[data-e2e="message-button"]',
@@ -123,7 +123,7 @@ jobs:
               ],
               expandSelectors: [
                 '[aria-label*="展开"]',
-                '[aria-label*="全屏"]',
+'[aria-label*="全屏"]',
                 '[aria-label*="放大"]',
                 '[aria-label*="新窗口"]',
                 '[aria-label*="新页"]',
@@ -151,7 +151,7 @@ jobs:
                 '[data-e2e*="close"]',
                 '[class*="close-btn"]',
                 '[class*="closeBtn"]',
-                '[class*="drawer-close"]',
+'[class*="drawer-close"]',
                 '[class*="CloseButton"]',
                 '[class*="close-icon"]'
               ],
@@ -179,8 +179,7 @@ jobs:
                 'img[src*="aweme-avatar"]'
               ]
             };
-
-            var mode = 'idle';
+var mode = 'idle';
             var lockedRoot = null;
             var hiddenNodes = [];
             var filledNodes = [];
@@ -205,7 +204,7 @@ jobs:
               if (document.getElementById('dy-clean-style')) return;
               var head = document.head || document.documentElement;
               var st = document.createElement('style');
-              st.id = 'dy-clean-style';
+st.id = 'dy-clean-style';
               st.textContent = [
                 'html.dy-login-mode [data-e2e="feed"],',
                 'html.dy-login-mode [data-e2e="scroll-list"],',
@@ -222,7 +221,7 @@ jobs:
                 '  height: 100vh !important; height: 100dvh !important; max-height: 100dvh !important;',
                 '  margin: 0 !important; padding: 0 !important;',
                 '  transform: none !important; filter: none !important; perspective: none !important;',
-                '  z-index: 1000 !important;',
+'  z-index: 1000 !important;',
                 '  background: #161823 !important;',
                 '  box-sizing: border-box !important;',
                 '  overflow: hidden !important;',
@@ -241,7 +240,7 @@ jobs:
                 '  top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;',
                 '  z-index: 2147483000 !important;',
                 '  background: #161823 !important;',
-                '  color: #9CA3AF !important;',
+'  color: #9CA3AF !important;',
                 '  display: flex !important;',
                 '  align-items: center !important;',
                 '  justify-content: center !important;',
@@ -265,7 +264,7 @@ jobs:
               } else {
                 if (el.parentElement !== document.body) document.body.appendChild(el);
                 if (el.textContent !== '正在进入私信...') el.textContent = '正在进入私信...';
-              }
+}
               el.style.display = 'flex';
             }
 
@@ -289,7 +288,7 @@ jobs:
                 '人脸验证', '人脸核验', '活体检测', '请正对屏幕',
                 '滑块验证', '拖动滑块', '滑动验证',
                 '安全验证', '身份核验', '身份验证', '二次验证',
-                '请完成验证', '短信验证'
+'请完成验证', '短信验证'
               ];
               for (var i = 0; i < words.length; i++) {
                 if (t.indexOf(words[i]) >= 0) return true;
@@ -307,7 +306,7 @@ jobs:
                 }
               }
               return false;
-            }
+}
 
             function isLoginModal() {
               var t = (document.body && document.body.innerText) || '';
@@ -329,7 +328,7 @@ jobs:
 
             function isVideoOverlay() {
               var vids = document.querySelectorAll('video');
-              for (var i = 0; i < vids.length; i++) {
+for (var i = 0; i < vids.length; i++) {
                 var v = vids[i];
                 if (!vis(v)) continue;
                 var r = v.getBoundingClientRect();
@@ -351,7 +350,7 @@ jobs:
             function findAvatarUrl() {
               for (var i = 0; i < CFG.avatarSelectors.length; i++) {
                 var list = document.querySelectorAll(CFG.avatarSelectors[i]);
-                for (var j = 0; j < list.length; j++) {
+for (var j = 0; j < list.length; j++) {
                   var src = list[j].getAttribute('src') || list[j].src || '';
                   if (src && src.indexOf('http') === 0) {
                     if (vis(list[j]) || list[j].getBoundingClientRect().width > 8) return src;
@@ -373,7 +372,7 @@ jobs:
                 if (e.children.length <= 1 && vis(e)) {
                   var t = (e.innerText || '').trim();
                   if (t === '登录' || t === '立即登录') {
-                    var r = e.getBoundingClientRect();
+var r = e.getBoundingClientRect();
                     if (r.top < 180) out.push(e);
                   }
                 }
@@ -401,7 +400,7 @@ jobs:
                 var t = (e.innerText || '').trim();
                 if (t !== '消息' && t !== '私信') continue;
                 if (e.children.length > 2) continue;
-                var r = e.getBoundingClientRect();
+var r = e.getBoundingClientRect();
                 if (r.top < 200 && r.left > window.innerWidth * 0.38) {
                   var c = clickableContainer(e);
                   if (out.indexOf(c) < 0) out.push(c);
@@ -421,7 +420,7 @@ jobs:
                   }
                 }
               }
-              out.sort(function (a, b) {
+out.sort(function (a, b) {
                 var at = (a.innerText || '').trim();
                 var bt = (b.innerText || '').trim();
                 var ap = (at === '消息' || at === '私信') ? 0 : 1;
@@ -441,7 +440,7 @@ jobs:
               var txt = (el.innerText || '').trim();
               if (aria.indexOf('关闭') >= 0 || aria.toLowerCase().indexOf('close') >= 0) return true;
               if (/close-btn|closeBtn|drawer-close|CloseButton|close-icon/i.test(cls)) return true;
-              if (txt === '×' || txt === '✕' || txt === 'X') return true;
+if (txt === '×' || txt === '✕' || txt === 'X') return true;
               return false;
             }
 
@@ -461,7 +460,7 @@ jobs:
               var aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('placeholder'))) || '';
               var cls = String(el.className || '');
               if (/(搜索|search)/i.test(aria + ' ' + cls)) return true;
-              if (isCloseCandidate(el)) return true;
+if (isCloseCandidate(el)) return true;
               if (isNewChatCandidate(el)) return true;
               return false;
             }
@@ -485,7 +484,7 @@ jobs:
               for (var k = 0; k < candidates.length && k < 2000; k++) {
                 var c = candidates[k];
                 if (!vis(c)) continue;
-                var cr = c.getBoundingClientRect();
+var cr = c.getBoundingClientRect();
                 if (cr.left < window.innerWidth * 0.35) continue;
                 if (cr.top > window.innerHeight * 0.5) continue;
                 if (isCloseCandidate(c)) {
@@ -504,7 +503,7 @@ jobs:
                     var txt = cur.innerText || '';
                     var isFeedShell = (txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0);
                     var hasFeed = false;
-                    if (cur.querySelectorAll) {
+if (cur.querySelectorAll) {
                       var feeds = cur.querySelectorAll('[data-e2e="feed"],[data-e2e="scroll-list"]');
                       for (var f = 0; f < feeds.length; f++) {
                         if (vis(feeds[f]) && feeds[f].getBoundingClientRect().width > 100) {
@@ -528,7 +527,7 @@ jobs:
                 if (!vis(c2)) continue;
                 var cr2 = c2.getBoundingClientRect();
                 if (cr2.width < 200 || cr2.width > window.innerWidth) continue;
-                if (cr2.height < window.innerHeight * 0.42) continue;
+if (cr2.height < window.innerHeight * 0.42) continue;
                 if (cr2.right < window.innerWidth - 140) continue;
                 var hasSearch = !!(c2.querySelector && c2.querySelector('input[placeholder*="搜索"], input[class*="search"]'));
                 var hasAvatarList = false;
@@ -546,7 +545,7 @@ jobs:
                   return c2;
                 }
               }
-              return null;
+return null;
             }
 
             function findExpandCandidates(drawer) {
@@ -569,7 +568,7 @@ jobs:
               var closers = [];
               var nodes = scope.querySelectorAll('button, span, div, svg, a, i');
               for (var t = 0; t < nodes.length && t < 800; t++) {
-                var nd = nodes[t];
+var nd = nodes[t];
                 if (!vis(nd)) continue;
                 var nr = nd.getBoundingClientRect();
                 if (nr.top <= topLimit + 15 && nr.left >= rightZone - 60 && isCloseCandidate(nd)) {
@@ -591,7 +590,7 @@ jobs:
                 while (prev) {
                   if (vis(prev) && !isExcludedExpand(prev) && prev.getBoundingClientRect().top <= topLimit + 20) {
                     out.push(prev);
-                    var inner0 = prev.querySelector && prev.querySelector('button, [role="button"], svg');
+var inner0 = prev.querySelector && prev.querySelector('button, [role="button"], svg');
                     if (inner0 && vis(inner0) && !isExcludedExpand(inner0)) out.push(inner0);
                     break;
                   }
@@ -609,7 +608,7 @@ jobs:
                     var sr = sib.getBoundingClientRect();
                     if (sr.width < 8 || sr.width > 84 || sr.height < 8 || sr.height > 84) continue;
                     if (sr.top > topLimit + 24) continue;
-                    if (Math.abs(sr.top - cbRect.top) > 38) continue;
+if (Math.abs(sr.top - cbRect.top) > 38) continue;
                     if (sr.right <= cbRect.left + 16 && sr.left >= cbRect.left - 170) {
                       out.push(sib);
                       var inner1 = sib.querySelector && sib.querySelector('button, [role="button"], svg');
@@ -628,7 +627,7 @@ jobs:
                     break;
                   }
                   prev2 = prev2.previousElementSibling;
-                }
+}
               }
 
               var uniq = [];
@@ -648,7 +647,7 @@ jobs:
                   var bd = Math.abs(br.left - (closeBoxRect.left - 32)) + Math.abs(br.top - closeBoxRect.top);
                   if (ad !== bd) return ad - bd;
                   return (ar.top - br.top) || (br.left - ar.left);
-                });
+});
               } else {
                 uniq.sort(function (a, b) {
                   var ar = a.getBoundingClientRect();
@@ -670,7 +669,7 @@ jobs:
                   var ph = (el.getAttribute('placeholder') || '') + ' ' + (el.innerText || '');
                   var cls = String(el.className || '');
                   var ok = /chat|message|im-|conversation|editor/i.test(cls) ||
-                           ph.indexOf('发送') >= 0 || ph.indexOf('消息') >= 0 ||
+ph.indexOf('发送') >= 0 || ph.indexOf('消息') >= 0 ||
                            (el.closest && el.closest('[class*="chat"],[class*="message"],[class*="conversation"]'));
                   if (ok) return el;
                 }
@@ -692,10 +691,81 @@ jobs:
               }
               var txt = el.innerText || '';
               if (txt.indexOf('消息') >= 0 && (txt.indexOf('搜索') >= 0 || txt.indexOf('发送') >= 0)) return true;
-              return false;
+return false;
             }
 
-            function findDualRoot() {
+            function isChatPage() {
+              var p = (location.pathname || '').toLowerCase();
+              return p === '/chat' || p.indexOf('/chat/') === 0;
+            }
+
+            function isChatReady() {
+              if (!isChatPage()) return false;
+              if (!document.body) return false;
+              var rs = document.readyState;
+              if (rs !== 'complete' && rs !== 'interactive') return false;
+              var hasSearch = !!document.querySelector('input[placeholder*="搜索"]');
+              var hasEdit = !!document.querySelector('textarea, [contenteditable="true"]');
+              var imgs = document.querySelectorAll('img');
+              var imgCnt = 0;
+              for (var i = 0; i < imgs.length && i < 40; i++) {
+                if (imgs[i].getBoundingClientRect().width >= 12) imgCnt++;
+              }
+              var txt = (document.body.innerText || '').trim();
+              return (hasSearch || hasEdit || imgCnt >= 1) && (hasEdit || hasSearch || txt.length > 8);
+}
+
+            function findPageChatRoot() {
+              if (!isChatPage() || !document.body) return null;
+              var vw = window.innerWidth;
+              var vh = window.innerHeight;
+              if (vw < 10 || vh < 10) return null;
+              var nodes = document.body.querySelectorAll('div, main, section');
+              var best = null;
+              var bestArea = 0;
+              for (var i = 0; i < nodes.length && i < 1600; i++) {
+                var el = nodes[i];
+                if (!vis(el)) continue;
+                var r = el.getBoundingClientRect();
+                if (r.width < 240 || r.height < 260) continue;
+                if (r.width > vw * 1.3 || r.height > vh * 1.3) continue;
+                if (r.width * r.height <= bestArea) continue;
+                var txt = el.innerText || '';
+                if (txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0) continue;
+                if (!el.querySelector) continue;
+                var core = el.querySelector('input[placeholder*="搜索"], textarea, [contenteditable="true"], [class*="conversation"], [class*="Conversation"], [class*="session"], [class*="Session"], [class*="chat"], [class*="Chat"]');
+if (!core && el.querySelectorAll) {
+                  var im = el.querySelectorAll('img');
+                  for (var q = 0; q < im.length && q < 8; q++) {
+                    if (im[q].getBoundingClientRect().width >= 16) { core = im[q]; break; }
+                  }
+                }
+                if (!core) continue;
+                bestArea = r.width * r.height;
+                best = el;
+              }
+              return best;
+            }
+
+            function applyPageLock() {
+              if (!isChatPage()) return false;
+              styleOnce();
+              var root = findPageChatRoot();
+              if (!root) { hideEnterOverlay(); return false; }
+              if (lockedRoot && lockedRoot !== root) lockedRoot.classList.remove('dy-dual-root');
+              lockedRoot = root;
+              if (!root.classList.contains('dy-dual-root')) root.classList.add('dy-dual-root');
+              if (document.documentElement) {
+                document.documentElement.classList.add('dy-locked');
+document.documentElement.classList.remove('dy-login-mode');
+                document.documentElement.classList.remove('dy-video-active');
+              }
+              if (document.body) document.body.classList.add('dy-locked');
+              hideEnterOverlay();
+              return true;
+            }
+
+          function findDualRoot() {
               var inp = findChatInput();
               var start = inp;
               if (!start) {
@@ -713,7 +783,7 @@ jobs:
               if (start) {
                 var cur = start;
                 var best = null;
-                while (cur && cur !== document.body) {
+while (cur && cur !== document.body) {
                   var cr = cur.getBoundingClientRect();
                   if (cr.width >= window.innerWidth * 0.55 && cr.height >= window.innerHeight * 0.45) {
                     if (hasConversationList(cur) || cur.querySelector('textarea,[contenteditable="true"]')) {
@@ -733,7 +803,7 @@ jobs:
                   var r = el.getBoundingClientRect();
                   if (r.width >= window.innerWidth * 0.65 && r.height >= window.innerHeight * 0.45 &&
                       (hasConversationList(el) || el.querySelector('textarea,[contenteditable="true"]'))) {
-                    return el;
+return el;
                   }
                 }
               }
@@ -756,7 +826,7 @@ jobs:
                 var e = els[k];
                 if (!vis(e)) continue;
                 var t = (e.innerText || '').trim();
-                var er = e.getBoundingClientRect();
+var er = e.getBoundingClientRect();
                 if ((t === '<' || t === '‹' || t === '←') && er.left > window.innerWidth * 0.2 && er.top < 180) {
                   out.push(e);
                 }
@@ -779,7 +849,7 @@ jobs:
                 if (hiddenNodes[k]) hiddenNodes[k].classList.remove('dy-under-hide');
               }
               hiddenNodes = [];
-              if (document.documentElement) {
+if (document.documentElement) {
                 document.documentElement.classList.remove('dy-locked');
                 document.documentElement.classList.remove('dy-video-active');
               }
@@ -789,6 +859,7 @@ jobs:
             function applyLock() {
               styleOnce();
               hideEnterOverlay();
+              if (isChatPage() && applyPageLock()) return true;
               var root = findDualRoot();
               if (!root) return false;
 
@@ -801,8 +872,7 @@ jobs:
               }
               if (document.documentElement) document.documentElement.classList.add('dy-locked');
               if (document.body) document.body.classList.add('dy-locked');
-
-              for (var f = 0; f < filledNodes.length; f++) {
+for (var f = 0; f < filledNodes.length; f++) {
                 if (filledNodes[f] && !root.contains(filledNodes[f])) {
                   filledNodes[f].classList.remove('dy-dual-fill');
                 }
@@ -824,7 +894,7 @@ jobs:
               }
 
               var hideSel = '[data-e2e="feed"],[data-e2e="scroll-list"],[data-e2e="feed-active-video"],#douyin-left-container,[data-e2e="nav"]';
-              var hs = document.querySelectorAll(hideSel);
+var hs = document.querySelectorAll(hideSel);
               for (var h = 0; h < hs.length; h++) {
                 var hn = hs[h];
                 if (hn === root || hn.contains(root) || root.contains(hn)) continue;
@@ -845,7 +915,7 @@ jobs:
               var hasAvatar = !!findAvatarUrl();
               if (!hasAvatar) {
                 var avs = document.querySelectorAll('[data-e2e="user-avatar"],[class*="user-avatar"]');
-                for (var i = 0; i < avs.length; i++) {
+for (var i = 0; i < avs.length; i++) {
                   if (vis(avs[i]) && avs[i].getBoundingClientRect().width > 12) {
                     hasAvatar = true;
                     break;
@@ -868,7 +938,7 @@ jobs:
                 }
                 var box = el;
                 if (el.tagName !== 'BUTTON' && el.tagName !== 'A' && el.getAttribute('role') !== 'button') {
-                  box = clickableContainer(el);
+box = clickableContainer(el);
                 }
                 if (seen.indexOf(box) >= 0) continue;
                 var r = box.getBoundingClientRect();
@@ -886,7 +956,7 @@ jobs:
                 count++;
               }
               var sig = parts.join('|');
-              var now = Date.now();
+var now = Date.now();
               if (sig !== headerLastSig) {
                 headerLastSig = sig;
                 headerLastChangeTs = now;
@@ -913,13 +983,15 @@ jobs:
                 is404: is404(),
                 isVerifying: isVerifying(),
                 isLoginModal: isLoginModal(),
-                loggedInDom: isLoggedInDom(),
+loggedInDom: isLoggedInDom(),
                 avatarUrl: findAvatarUrl() || '',
                 hasLoginEntry: findLoginEntryCandidates().length > 0,
                 hasMsgEntry: findMsgEntryCandidates().length > 0,
                 hasDrawer: hasDrawer,
                 hasExpand: hasExpand,
                 hasDualChat: !!findDualRoot(),
+                isChatPage: isChatPage(),
+                chatReady: isChatReady(),
                 hasVideoOverlay: isVideoOverlay(),
                 locked: !!lockedRoot && document.body.contains(lockedRoot),
                 headerStableMs: stableMs,
@@ -934,7 +1006,7 @@ jobs:
                 if (!vis(el)) continue;
                 var r = el.getBoundingClientRect();
                 if (r.width < 4 || r.height < 4) continue;
-                var cx = r.left + r.width / 2;
+var cx = r.left + r.width / 2;
                 var cy = r.top + r.height / 2;
                 if (cx < 2 || cy < 2 || cx > window.innerWidth - 2 || cy > window.innerHeight - 2) {
                   cx = Math.max(4, Math.min(window.innerWidth - 4, cx));
@@ -954,7 +1026,7 @@ jobs:
                   w: r.width,
                   h: r.height,
                   label: (el.innerText || el.getAttribute('aria-label') || el.getAttribute('title') || el.className || '').toString().slice(0, 40)
-                };
+};
               }
               return { ok: false, reason: 'not_visible_or_blocked' };
             }
@@ -983,7 +1055,7 @@ jobs:
               if (mode !== 'enter_chat' && mode !== 'locked_chat') {
                 unlockDom();
               }
-              if (mode === 'locked_chat') {
+if (mode === 'locked_chat') {
                 applyLock();
               }
             };
@@ -998,7 +1070,7 @@ jobs:
               try {
                 return probe();
               } catch (e) {
-                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0, headerItemCount: 0 };
+                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0, headerItemCount: 0, isChatPage: false, chatReady: false };
               }
             };
 
@@ -1008,7 +1080,7 @@ jobs:
                   return pickTarget(findLoginEntryCandidates());
                 }
                 if (action === 'msg_entry') {
-                  return pickTarget(findMsgEntryCandidates());
+return pickTarget(findMsgEntryCandidates());
                 }
                 if (action === 'drawer_expand') {
                   var drawer = findDrawer();
@@ -1035,7 +1107,7 @@ jobs:
               if (document.documentElement) {
                 if (active) document.documentElement.classList.add('dy-video-active');
                 else document.documentElement.classList.remove('dy-video-active');
-              }
+}
             };
 
             window.__dyHandleBack = function () {
@@ -1058,7 +1130,7 @@ jobs:
                   return 'video_closed';
                 }
                 var backs = findChatBackCandidates();
-                if (backs.length > 0 && vis(backs[0])) {
+if (backs.length > 0 && vis(backs[0])) {
                   backs[0].click();
                   return 'to_list';
                 }
@@ -1086,7 +1158,7 @@ jobs:
             try {
               var obs = new MutationObserver(function () {
                 if (mode === 'locked_chat' && lockedRoot && !document.body.contains(lockedRoot)) {
-                  lockedRoot = null;
+lockedRoot = null;
                 }
                 if (mode === 'locked_chat' && document.documentElement) {
                   var vid = isVideoOverlay();
@@ -1112,7 +1184,7 @@ jobs:
           import android.annotation.SuppressLint;
           import android.app.Activity;
           import android.app.AlertDialog;
-          import android.content.DialogInterface;
+import android.content.DialogInterface;
           import android.content.Intent;
           import android.content.pm.PackageManager;
           import android.graphics.Bitmap;
@@ -1135,7 +1207,7 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.os.Message;
-          import android.os.SystemClock;
+import android.os.SystemClock;
           import android.util.Log;
           import android.util.TypedValue;
           import android.view.Gravity;
@@ -1158,7 +1230,7 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import android.widget.FrameLayout;
-          import android.widget.ImageView;
+import android.widget.ImageView;
           import android.widget.LinearLayout;
           import android.widget.TextView;
           import android.widget.Toast;
@@ -1180,7 +1252,7 @@ jobs:
 
               private static final int PHASE_WAIT_STABLE = 0;
               private static final int PHASE_CLICK_MSG = 1;
-              private static final int PHASE_DRAWER_STABLE = 2;
+private static final int PHASE_DRAWER_STABLE = 2;
               private static final int PHASE_CLICK_EXPAND = 3;
               private static final int PHASE_WAIT_DUAL = 4;
 
@@ -1190,6 +1262,11 @@ jobs:
               private static final String UA =
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
+              private static final String[] CHAT_URLS = {
+                  "https://www.douyin.com/chat?isPopup=1",
+                  "https://www.douyin.com/chat"
+              };
+
               private FrameLayout root;
               private WebView webView;
               private FrameLayout shellOverlay;
@@ -1198,7 +1275,7 @@ jobs:
               private FrameLayout popupBox;
               private WebView popupWebView;
               private FrameLayout customBox;
-              private View customView;
+private View customView;
               private WebChromeClient.CustomViewCallback customCallback;
 
               private ImageView avatarImg;
@@ -1221,7 +1298,7 @@ jobs:
               private long lastBackMs = 0;
               private long last404ReloadMs = 0;
               private long loginStartMs = 0;
-              private long enterStartMs = 0;
+private long enterStartMs = 0;
               private long overallEnterStartMs = 0;
               private long phaseStartMs = 0;
               private long lastPhaseActionMs = 0;
@@ -1238,9 +1315,12 @@ jobs:
               private int expandClickCount = 0;
               private boolean drawerSeenOnce = false;
 
+              private int chatUrlIndex = 0;
+              private boolean onChatPage = false;
+              private long lastApplyLockMs = 0;
               private String avatarUrlCache = "";
               private String injectJs = "";
-              private PermissionRequest pendingPermission;
+private PermissionRequest pendingPermission;
               private ValueCallback<Uri[]> pendingFile;
 
               private final Handler ui = new Handler(Looper.getMainLooper());
@@ -1258,7 +1338,7 @@ jobs:
                       canvas.drawCircle(w * 0.5f, h * 0.38f, w * 0.16f, paint);
                       RectF oval = new RectF(w * 0.22f, h * 0.56f, w * 0.78f, h * 1.02f);
                       canvas.drawOval(oval, paint);
-                  }
+}
                   @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
                   @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
                   @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -1280,7 +1360,7 @@ jobs:
                   GradientDrawable d = new GradientDrawable();
                   d.setColor(fill);
                   d.setCornerRadius(dp(radius));
-                  return d;
+return d;
               }
 
               private boolean hasLoginCookie() {
@@ -1300,7 +1380,7 @@ jobs:
                          u.contains("face") || u.contains("identity") || u.contains("security") ||
                          u.contains("second") || u.contains("risk") || u.contains("sso") ||
                          u.contains("passport") || u.contains("auth");
-              }
+}
 
               private String getInjectJs() {
                   if (!injectJs.isEmpty()) return injectJs;
@@ -1322,7 +1402,7 @@ jobs:
                   if (state == ST_LOGGING_IN || state == ST_VERIFYING) return "login";
                   if (state == ST_ENTERING_CHAT) return "enter_chat";
                   if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) return "locked_chat";
-                  return "idle";
+return "idle";
               }
 
               private void injectMode(WebView wv, String mode) {
@@ -1342,7 +1422,7 @@ jobs:
                           popMode = "locked_chat";
                       } else {
                           popMode = modeForState();
-                      }
+}
                       injectMode(popupWebView, popMode);
                   }
               }
@@ -1366,7 +1446,7 @@ jobs:
               private void updateAvatar(Bitmap bmp) {
                   if (avatarImg == null) return;
                   if (bmp != null) avatarImg.setImageBitmap(bmp);
-                  else avatarImg.setImageDrawable(new PlaceholderAvatarDrawable());
+else avatarImg.setImageDrawable(new PlaceholderAvatarDrawable());
               }
 
               private void downloadAvatar(final String url) {
@@ -1383,7 +1463,7 @@ jobs:
                               if (ck != null) conn.setRequestProperty("Cookie", ck);
                               InputStream is = conn.getInputStream();
                               final Bitmap bmp = cropCircle(BitmapFactory.decodeStream(is));
-                              is.close();
+is.close();
                               conn.disconnect();
                               if (bmp != null) {
                                   ui.post(new Runnable() {
@@ -1404,7 +1484,7 @@ jobs:
                   boolean inCustom = customView != null;
                   boolean inPopup = popupBox != null && popupBox.getVisibility() == View.VISIBLE;
                   boolean showShell = !inCustom && !inPopup && (state == ST_CHECKING_LOGIN || state == ST_UNLOGGED);
-                  shellOverlay.setVisibility(showShell ? View.VISIBLE : View.GONE);
+shellOverlay.setVisibility(showShell ? View.VISIBLE : View.GONE);
 
                   if (state == ST_CHECKING_LOGIN) {
                       actionBtn.setVisibility(View.INVISIBLE);
@@ -1425,8 +1505,7 @@ jobs:
                   boolean showNativeLoading = !inCustom && !fallbackDialogShown &&
                       (state == ST_LOGGING_IN && !verifying && !loginModal && !inPopup);
                   loadingOverlay.setVisibility(showNativeLoading ? View.VISIBLE : View.GONE);
-
-                  if (inCustom && customBox != null) {
+if (inCustom && customBox != null) {
                       customBox.bringToFront();
                   }
               }
@@ -1454,7 +1533,7 @@ jobs:
                   loginStartMs = SystemClock.uptimeMillis();
                   lastTapMs = 0;
                   state = ST_LOGGING_IN;
-                  loadingText.setText("正在打开登录...");
+loadingText.setText("正在打开登录...");
                   applyState();
 
                   String u = webView.getUrl();
@@ -1466,6 +1545,13 @@ jobs:
                   }
               }
 
+              private String chatUrl() {
+                  int idx = chatUrlIndex;
+                  if (idx < 0) idx = 0;
+                  if (idx > CHAT_URLS.length - 1) idx = CHAT_URLS.length - 1;
+                  return CHAT_URLS[idx];
+              }
+
               private void enterChatSilently() {
                   loggedIn = true;
                   verifying = false;
@@ -1474,7 +1560,7 @@ jobs:
                   fallbackDialogShown = false;
                   enterReloadCount = 0;
                   drawerSeenOnce = false;
-                  long now = SystemClock.uptimeMillis();
+long now = SystemClock.uptimeMillis();
                   overallEnterStartMs = now;
                   enterStartMs = now;
                   pageFinishMs = now;
@@ -1498,12 +1584,14 @@ jobs:
                       webView.onResume();
                       webView.resumeTimers();
                       if (!webView.hasFocus()) webView.requestFocus();
-                  }
+}
 
                   String u = webView.getUrl();
-                  if (u == null || !u.startsWith("https://www.douyin.com")) {
+                  boolean alreadyChat = u != null && u.indexOf("douyin.com/chat") >= 0;
+                  if (!alreadyChat) {
                       webStarted = true;
-                      webView.loadUrl("https://www.douyin.com/");
+                      pageFinishMs = 0;
+                      webView.loadUrl(chatUrl());
                   } else {
                       injectCurrent();
                       webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
@@ -1519,7 +1607,7 @@ jobs:
                       }
                       if (popupWebView != null) {
                           popupWebView.destroy();
-                          popupWebView = null;
+popupWebView = null;
                       }
                   } catch (Exception e) {}
                   applyState();
@@ -1546,7 +1634,7 @@ jobs:
                   chatLocked = false;
                   verifying = false;
                   loginModal = false;
-                  avatarUrlCache = "";
+avatarUrlCache = "";
                   updateAvatar(null);
                   closePopup();
                   hideCustomView();
@@ -1571,7 +1659,7 @@ jobs:
                   verifying = false;
                   loginModal = false;
                   if (popupBox != null && popupBox.getVisibility() == View.VISIBLE) closePopup();
-                  applyState();
+applyState();
                   if (webView != null) {
                       webView.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('idle');}", null);
                   }
@@ -1591,7 +1679,7 @@ jobs:
                   webView.invalidate();
                   webView.evaluateJavascript(
                       "(function(){try{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('resize'));if(document.body){window.scrollBy(0,1);window.scrollBy(0,-1);}if(document.activeElement&&document.activeElement.blur){try{document.activeElement.blur();}catch(e){}}return 'woke';}catch(e){return 'err';}})()",
-                      null
+null
                   );
               }
 
@@ -1616,7 +1704,7 @@ jobs:
                   }
                   state = ST_ENTERING_CHAT;
                   loadingText.setText("正在恢复私信...");
-                  enterStartMs = now;
+enterStartMs = now;
                   pageFinishMs = 0;
                   drawerFirstSeenMs = 0;
                   maxHeaderCount = 0;
@@ -1632,7 +1720,7 @@ jobs:
                       webView.clearHistory();
                   } catch (Exception e) {}
                   webStarted = true;
-                  webView.loadUrl("https://www.douyin.com/");
+                  webView.loadUrl(chatUrl());
               }
 
               private void reloadEnterRoot() {
@@ -1643,7 +1731,7 @@ jobs:
                   lastReloadInEnterMs = now;
                   drawerSeenOnce = false;
                   drawerFirstSeenMs = 0;
-                  maxHeaderCount = 0;
+maxHeaderCount = 0;
                   msgClickCount = 0;
                   expandClickCount = 0;
                   lastWakeMs = 0;
@@ -1657,16 +1745,17 @@ jobs:
                       webView.clearHistory();
                   } catch (Exception e) {}
                   webStarted = true;
+                  pageFinishMs = 0;
+                  if (enterReloadCount >= 2) chatUrlIndex = 1;
                   webView.setVisibility(View.VISIBLE);
                   webView.setAlpha(1f);
                   webView.onResume();
                   webView.resumeTimers();
                   if (!webView.hasFocus()) webView.requestFocus();
-                  webView.loadUrl("https://www.douyin.com/");
+                  webView.loadUrl(chatUrl());
                   applyState();
               }
-
-              private void showTimeoutDialog(String title, final int fallbackState) {
+private void showTimeoutDialog(String title, final int fallbackState) {
                   if (fallbackDialogShown) return;
                   fallbackDialogShown = true;
                   loadingOverlay.setVisibility(View.GONE);
@@ -1685,7 +1774,7 @@ jobs:
                       }
                   });
                   b.setNegativeButton("返回壳页", new DialogInterface.OnClickListener() {
-                      @Override
+@Override
                       public void onClick(DialogInterface d, int w) {
                           fallbackDialogShown = false;
                           state = ST_UNLOGGED;
@@ -1708,7 +1797,7 @@ jobs:
                   if (x <= 0 || y <= 0 || x >= wv.getWidth() || y >= wv.getHeight()) return;
                   tapInProgress = true;
                   wv.setVisibility(View.VISIBLE);
-                  wv.setAlpha(1f);
+wv.setAlpha(1f);
                   wv.requestFocus();
                   final long downTime = SystemClock.uptimeMillis();
                   dispatchingAutoTouch = true;
@@ -1728,7 +1817,7 @@ jobs:
                           up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                           try {
                               wv.dispatchTouchEvent(up);
-                          } catch (Exception e) {}
+} catch (Exception e) {}
                           up.recycle();
                           dispatchingAutoTouch = false;
                           ui.postDelayed(new Runnable() {
@@ -1754,7 +1843,7 @@ jobs:
               }
 
               private void findAndTap(final WebView wv, final String action) {
-                  if (wv == null || tapInProgress) return;
+if (wv == null || tapInProgress) return;
                   String js = "(function(){try{return encodeURIComponent(JSON.stringify(window.__dyFindTarget?window.__dyFindTarget('" + action + "'):{ok:false}));}catch(e){return encodeURIComponent('{\"ok\":false}');}})()";
                   wv.evaluateJavascript(js, new ValueCallback<String>() {
                       @Override
@@ -1768,7 +1857,7 @@ jobs:
                               double yr = o.optDouble("yRatio", -1);
                               if (xr <= 0 || yr <= 0 || xr >= 1 || yr >= 1) return;
                               int w = wv.getWidth();
-                              int h = wv.getHeight();
+int h = wv.getHeight();
                               if (w <= 0 || h <= 0) return;
                               float x = (float) (xr * w);
                               float y = (float) (yr * h);
@@ -1788,7 +1877,7 @@ jobs:
                   if (wv == null) return;
                   String u = wv.getUrl();
                   if (u == null || (!u.startsWith("http") && !u.startsWith("about:blank"))) return;
-                  probing = true;
+probing = true;
                   wv.evaluateJavascript(
                       "(function(){try{return encodeURIComponent(JSON.stringify(window.__dyProbe?window.__dyProbe():{}));}catch(e){return '';}})()",
                       new ValueCallback<String>() {
@@ -1809,7 +1898,7 @@ jobs:
               private void onProbeResult(WebView wv, JSONObject o) {
                   boolean is404 = o.optBoolean("is404", false);
                   boolean isVer = o.optBoolean("isVerifying", false);
-                  boolean isLoginMod = o.optBoolean("isLoginModal", false);
+boolean isLoginMod = o.optBoolean("isLoginModal", false);
                   boolean loggedDom = o.optBoolean("loggedInDom", false);
                   String avatarUrl = o.optString("avatarUrl", "");
                   boolean hasLogin = o.optBoolean("hasLoginEntry", false);
@@ -1817,12 +1906,13 @@ jobs:
                   boolean hasDrawer = o.optBoolean("hasDrawer", false);
                   boolean hasExpand = o.optBoolean("hasExpand", false);
                   boolean hasDual = o.optBoolean("hasDualChat", false);
+                  boolean isChat = o.optBoolean("isChatPage", false);
+                  boolean chatReady = o.optBoolean("chatReady", false);
                   boolean hasVideo = o.optBoolean("hasVideoOverlay", false);
                   boolean locked = o.optBoolean("locked", false);
                   double headerStableMs = o.optDouble("headerStableMs", 0);
                   int headerItemCount = o.optInt("headerItemCount", 0);
-
-                  if (avatarUrl != null && avatarUrl.startsWith("http") && !avatarUrl.equals(avatarUrlCache)) {
+if (avatarUrl != null && avatarUrl.startsWith("http") && !avatarUrl.equals(avatarUrlCache)) {
                       avatarUrlCache = avatarUrl;
                       downloadAvatar(avatarUrl);
                   }
@@ -1849,7 +1939,7 @@ jobs:
                       if (is404) {
                           if (loginReloadCount < 2) {
                               loginReloadCount++;
-                              webView.loadUrl("https://www.douyin.com/");
+webView.loadUrl("https://www.douyin.com/");
                           }
                           return;
                       }
@@ -1874,7 +1964,7 @@ jobs:
                   }
 
                   if (state == ST_VERIFYING) {
-                      if (isVer || isLoginMod) return;
+if (isVer || isLoginMod) return;
                       if (loggedDom || hasLoginCookie()) {
                           enterChatSilently();
                       } else {
@@ -1888,7 +1978,62 @@ jobs:
                   }
 
                   if (state == ST_ENTERING_CHAT) {
+                      onChatPage = isChat;
                       if (headerItemCount > maxHeaderCount) maxHeaderCount = headerItemCount;
+                      if (is404) {
+                          handle404();
+                          return;
+                      }
+                      if (isVer || (isLoginMod && !hasLoginCookie())) {
+                          verifying = true;
+                          loginModal = true;
+                          state = ST_VERIFYING;
+applyState();
+                          return;
+                      }
+                      if (now - lastEnterLogMs >= 1000) {
+                          lastEnterLogMs = now;
+                          Log.d("DyClean", "enter url=" + (wv.getUrl() == null ? "" : wv.getUrl())
+                              + " chatPage=" + isChat + " chatReady=" + chatReady + " locked=" + locked
+                              + " login=" + hasLogin + " ver=" + isVer + " modal=" + isLoginMod
+                              + " reload=" + enterReloadCount);
+                      }
+                      boolean enterSettled = (pageFinishMs == 0)
+                          ? (now - enterStartMs >= 2500)
+                          : (now - pageFinishMs >= 1200);
+                      if (isChat && chatReady && enterSettled) {
+                          chatLocked = true;
+                          verifying = false;
+                          loginModal = false;
+                          onChatPage = true;
+state = ST_CHAT_LOCKED;
+                          applyState();
+                          wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}", null);
+                          wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
+                          return;
+                      }
+                      if (!isChat && enterSettled && now - enterStartMs >= 2500) {
+                          if (!hasLoginCookie() && (hasLogin || isLoginMod)) {
+                              loggedIn = false;
+                              verifying = false;
+                              loginModal = false;
+                              state = ST_UNLOGGED;
+                              applyState();
+                              return;
+                          }
+                          if (enterReloadCount < 3 && now - lastReloadInEnterMs > 3000) {
+                              reloadEnterRoot();
+                              return;
+}
+                      }
+                      if (!isChat && now - overallEnterStartMs > 45000) {
+                          showTimeoutDialog("进入私信超时", ST_UNLOGGED);
+                          return;
+                      }
+                      return;
+                  }
+
+                  if (state == ST_CHAT_LOCKED) {
                       if (is404) {
                           handle404();
                           return;
@@ -1900,174 +2045,20 @@ jobs:
                           applyState();
                           return;
                       }
-                      if (hasVideo) return;
-
-                      if (hasDual) {
-                          wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}if(window.__dyApplyLock){window.__dyApplyLock();}", null);
-                          chatLocked = true;
-                          verifying = false;
-                          loginModal = false;
-                          state = ST_CHAT_LOCKED;
-                          applyState();
-                          injectCurrent();
-                          return;
-                      }
-
-                      if (overallEnterStartMs > 0 && now - overallEnterStartMs > 60000) {
-                          if (popupBox.getVisibility() == View.VISIBLE) closePopup();
-                          showTimeoutDialog("进入私信超时", ST_UNLOGGED);
-                          return;
-                      }
-
-                      if (now - lastEnterLogMs >= 1000) {
-                          lastEnterLogMs = now;
-                          Log.d("DyClean", "enter phase=" + enterPhase + " url=" + (wv.getUrl() == null ? "" : wv.getUrl())
-                              + " hCount=" + headerItemCount + " maxH=" + maxHeaderCount + " stable=" + ((int) headerStableMs)
-                              + " msg=" + hasMsgEntry + " drawer=" + hasDrawer + " expand=" + hasExpand
-                              + " dual=" + hasDual + " login=" + hasLogin + " ver=" + isVer + " modal=" + isLoginMod);
-                      }
-
-                      if (enterPhase == PHASE_WAIT_STABLE) {
-                          boolean initialWaitOk = (now - enterStartMs) >= 4000;
-                          boolean pageSettled = (pageFinishMs == 0) || (now - pageFinishMs >= 3000);
-                          boolean layoutStable = headerStableMs >= 1800.0;
-                          boolean converged = headerItemCount > 0 && (headerItemCount <= 5 || (maxHeaderCount >= 5 && headerItemCount < maxHeaderCount));
-                          boolean ready = initialWaitOk && pageSettled && layoutStable && converged && hasMsgEntry && !hasLogin && !isLoginMod && !isVer;
-                          if (ready) {
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 2000;
-                              return;
+                      if (isChat) {
+                          onChatPage = true;
+                          if (!locked && now - lastApplyLockMs >= 700) {
+                              lastApplyLockMs = now;
+                              wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}", null);
+wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
                           }
-                          if (initialWaitOk && (headerItemCount >= 4 || !hasMsgEntry) && now - lastWakeMs > 2000) {
-                              lastWakeMs = now;
-                              wakeWebView();
-                          }
-                          if (now - phaseStartMs > 28000) {
-                              if (hasMsgEntry && hasLoginCookie()) {
-                                  resetEnterPhases(PHASE_CLICK_MSG);
-                                  lastPhaseActionMs = now - 2000;
-                              } else if (enterReloadCount < 3) {
-                                  reloadEnterRoot();
-                              } else {
-                                  showTimeoutDialog("页面未就绪", ST_UNLOGGED);
-                              }
+                          if (!locked && now - lastLostRecoverMs > 10000) {
+                              lastLostRecoverMs = now;
+                              enterChatSilently();
                           }
                           return;
                       }
-
-                      if (enterPhase == PHASE_CLICK_MSG) {
-                          if (hasDrawer) {
-                              drawerSeenOnce = true;
-                              drawerFirstSeenMs = now;
-                              resetEnterPhases(PHASE_DRAWER_STABLE);
-                              return;
-                          }
-                          if (now - phaseStartMs > 20000 && enterReloadCount < 3) {
-                              reloadEnterRoot();
-                              return;
-                          }
-                          if (now - lastPhaseActionMs >= 1300) {
-                              if (headerStableMs >= 1000.0 && hasMsgEntry) {
-                                  findAndTap(wv, "msg_entry");
-                                  lastPhaseActionMs = now;
-                                  msgClickCount++;
-                              } else if (now - lastWakeMs > 2000) {
-                                  lastWakeMs = now;
-                                  wakeWebView();
-                              }
-                          }
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_DRAWER_STABLE) {
-                          if (!hasDrawer) {
-                              if (now - phaseStartMs < 1500) return;
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 1300;
-                              return;
-                          }
-                          if (drawerFirstSeenMs == 0) drawerFirstSeenMs = now;
-                          if ((now - drawerFirstSeenMs >= 900 && hasExpand) || (now - drawerFirstSeenMs >= 4500)) {
-                              resetEnterPhases(PHASE_CLICK_EXPAND);
-                              lastPhaseActionMs = now - 1000;
-                          }
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_CLICK_EXPAND) {
-                          if (hasDrawer) {
-                              if (expandClickCount < 4) {
-                                  if (now - lastPhaseActionMs >= 1000 && hasExpand) {
-                                      findAndTap(wv, "drawer_expand");
-                                      lastPhaseActionMs = now;
-                                      expandClickCount++;
-                                  }
-                              } else if (now - phaseStartMs > 7000) {
-                                  if (enterReloadCount < 3) {
-                                      reloadEnterRoot();
-                                  } else {
-                                      resetEnterPhases(PHASE_CLICK_MSG);
-                                      lastPhaseActionMs = now - 1300;
-                                      msgClickCount++;
-                                  }
-                              }
-                              return;
-                          }
-                          resetEnterPhases(PHASE_WAIT_DUAL);
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_WAIT_DUAL) {
-                          if (hasDrawer) {
-                              resetEnterPhases(PHASE_CLICK_EXPAND);
-                              return;
-                          }
-                          if (popupBox.getVisibility() == View.VISIBLE) {
-                              if (now - phaseStartMs > 15000) {
-                                  closePopup();
-                                  if (enterReloadCount < 3) reloadEnterRoot();
-                                  else resetEnterPhases(PHASE_CLICK_MSG);
-                              }
-                              return;
-                          }
-                          if (hasMsgEntry && now - phaseStartMs > 4000) {
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 1300;
-                              return;
-                          }
-                          if (now - phaseStartMs > 12000) {
-                              if (enterReloadCount < 3) reloadEnterRoot();
-                              else resetEnterPhases(PHASE_CLICK_MSG);
-                          }
-                          return;
-                      }
-                  }
-
-                  if (state == ST_CHAT_LOCKED) {
-                      if (is404) {
-                          handle404();
-                          return;
-                      }
-                      if (isVer || isLoginMod) {
-                          verifying = true;
-                          loginModal = true;
-                          state = ST_VERIFYING;
-                          applyState();
-                          return;
-                      }
-                      if (hasVideo) {
-                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(true);}", null);
-                          return;
-                      } else {
-                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(false);}", null);
-                      }
-                      if (hasDual) {
-                          if (!locked) {
-                              wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
-                          }
-                          return;
-                      }
-                      if (now - lastLostRecoverMs > 2500) {
+                      if (now - lastLostRecoverMs > 2000) {
                           lastLostRecoverMs = now;
                           enterChatSilently();
                       }
@@ -2086,7 +2077,7 @@ jobs:
 
               private void configureWebView(WebView wv) {
                   WebSettings s = wv.getSettings();
-                  s.setJavaScriptEnabled(true);
+s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setDatabaseEnabled(true);
                   s.setJavaScriptCanOpenWindowsAutomatically(true);
@@ -2107,7 +2098,7 @@ jobs:
                   cm.setAcceptThirdPartyCookies(wv, true);
 
                   wv.setBackgroundColor(Color.parseColor("#161823"));
-                  wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                   wv.setFocusable(true);
                   wv.setFocusableInTouchMode(true);
                   wv.addJavascriptInterface(new DyBridge(), "DyBridge");
@@ -2128,7 +2119,7 @@ jobs:
                   return new WebChromeClient() {
                       @Override
                       public void onShowCustomView(View view, CustomViewCallback callback) {
-                          if (customView != null) {
+if (customView != null) {
                               callback.onCustomViewHidden();
                               return;
                           }
@@ -2150,7 +2141,7 @@ jobs:
 
                       @Override
                       public void onPermissionRequest(final PermissionRequest request) {
-                          runOnUiThread(new Runnable() {
+runOnUiThread(new Runnable() {
                               @Override
                               public void run() {
                                   boolean needCam = false;
@@ -2163,7 +2154,7 @@ jobs:
                                   if (Build.VERSION.SDK_INT >= 23) {
                                       boolean camOk = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
                                       boolean micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-                                      if ((needCam && !camOk) || (needMic && !micOk)) {
+if ((needCam && !camOk) || (needMic && !micOk)) {
                                           pendingPermission = request;
                                           if (needCam && needMic) {
                                               requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, REQ_PERM);
@@ -2178,7 +2169,7 @@ jobs:
                                   request.grant(res);
                               }
                           });
-                      }
+}
 
                       @Override
                       public void onPermissionRequestCanceled(PermissionRequest request) {
@@ -2198,7 +2189,7 @@ jobs:
                               it.setType("*/*");
                               startActivityForResult(Intent.createChooser(it, "选择文件"), REQ_FILE);
                               return true;
-                          } catch (Exception e) {
+} catch (Exception e) {
                               pendingFile = null;
                               return false;
                           }
@@ -2216,7 +2207,7 @@ jobs:
                               popupBox.setVisibility(View.VISIBLE);
                               WebView.WebViewTransport tr = (WebView.WebViewTransport) resultMsg.obj;
                               tr.setWebView(popupWebView);
-                              resultMsg.sendToTarget();
+resultMsg.sendToTarget();
                               applyState();
                               return true;
                           } catch (Exception e) {
@@ -2240,7 +2231,7 @@ jobs:
 
               private WebViewClient makeWebClient() {
                   return new WebViewClient() {
-                      @Override
+@Override
                       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                           return null;
                       }
@@ -2261,7 +2252,7 @@ jobs:
                       @Override
                       public void onPageStarted(WebView view, String url, Bitmap favicon) {
                           super.onPageStarted(view, url, favicon);
-                          if (isVerifyUrl(url)) {
+if (isVerifyUrl(url)) {
                               verifying = true;
                               loginModal = true;
                               if (state == ST_LOGGING_IN) {
@@ -2282,7 +2273,7 @@ jobs:
                       @Override
                       public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse resp) {
                           super.onReceivedHttpError(view, request, resp);
-                          if (request != null && request.isForMainFrame()) {
+if (request != null && request.isForMainFrame()) {
                               Log.d("DyClean", "main http error: " + resp.getStatusCode());
                           }
                       }
@@ -2299,7 +2290,7 @@ jobs:
                               String mode;
                               if (view == popupWebView && (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING)) {
                                   mode = "locked_chat";
-                              } else {
+} else {
                                   mode = modeForState();
                               }
                               injectMode(view, mode);
@@ -2325,7 +2316,7 @@ jobs:
               @SuppressLint("SetJavaScriptEnabled")
               @Override
               protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
+super.onCreate(savedInstanceState);
 
                   if (Build.VERSION.SDK_INT >= 21) {
                       Window w = getWindow();
@@ -2342,7 +2333,7 @@ jobs:
                           v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                               insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
                           return insets;
-                      }
+}
                   });
 
                   webView = new WebView(this);
@@ -2363,7 +2354,7 @@ jobs:
                   avatarImg = new ImageView(this);
                   avatarImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
                   avatarImg.setImageDrawable(new PlaceholderAvatarDrawable());
-                  avatarBox.addView(avatarImg, new FrameLayout.LayoutParams(
+avatarBox.addView(avatarImg, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
                   actionBtn = new TextView(this);
@@ -2382,7 +2373,7 @@ jobs:
                   center.addView(actionBtn, btnLp);
 
                   shellOverlay.addView(center, new FrameLayout.LayoutParams(
-                      ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
                   root.addView(shellOverlay, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -2399,7 +2390,7 @@ jobs:
                   loadingText.setGravity(Gravity.CENTER);
                   loadingText.setClickable(false);
                   loadingText.setFocusable(false);
-                  loadingOverlay.addView(loadingText, new FrameLayout.LayoutParams(
+loadingOverlay.addView(loadingText, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                   root.addView(loadingOverlay, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -2415,8 +2406,7 @@ jobs:
                   customBox.setVisibility(View.GONE);
                   root.addView(customBox, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-                  setContentView(root);
+setContentView(root);
 
                   actionBtn.setOnClickListener(new View.OnClickListener() {
                       @Override
@@ -2438,7 +2428,7 @@ jobs:
                           b.setTitle("退出登录");
                           b.setMessage("是否清除当前账号登录态并回到壳页？");
                           b.setPositiveButton("退出", new DialogInterface.OnClickListener() {
-                              @Override
+@Override
                               public void onClick(DialogInterface d, int w) {
                                   logoutAndReset();
                               }
@@ -2463,7 +2453,7 @@ jobs:
                           if (ck) {
                               webStarted = true;
                               webView.loadUrl("https://www.douyin.com/");
-                              injectCurrent();
+injectCurrent();
                           } else {
                               webView.loadUrl("about:blank");
                           }
@@ -2483,7 +2473,7 @@ jobs:
                           camOk = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
                           micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
                       }
-                      String[] res = pendingPermission.getResources();
+String[] res = pendingPermission.getResources();
                       boolean ok = true;
                       for (int i = 0; i < res.length; i++) {
                           if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res[i]) && !camOk) ok = false;
@@ -2503,7 +2493,7 @@ jobs:
                   super.onActivityResult(req, res, data);
                   if (req == REQ_FILE && pendingFile != null) {
                       Uri[] out = null;
-                      if (res == RESULT_OK && data != null && data.getData() != null) {
+if (res == RESULT_OK && data != null && data.getData() != null) {
                           out = new Uri[]{data.getData()};
                       }
                       pendingFile.onReceiveValue(out);
@@ -2524,18 +2514,28 @@ jobs:
                               null
                           );
                           return;
-                      }
+}
                       if (popupWebView.canGoBack()) popupWebView.goBack();
                       else closePopup();
                       return;
                   }
 
                   if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
+                      if (onChatPage) {
+                          long nowB = SystemClock.uptimeMillis();
+                          if (nowB - lastBackMs < 2000) {
+                              moveTaskToBack(true);
+                          } else {
+                              lastBackMs = nowB;
+                              Toast.makeText(MainActivity.this, "已锁定私信界面", Toast.LENGTH_SHORT).show();
+                          }
+                          return;
+                      }
                       final WebView wv = webView;
                       wv.evaluateJavascript(
                           "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'stay';}catch(e){return 'stay';}})()",
                           new ValueCallback<String>() {
-                              @Override
+@Override
                               public void onReceiveValue(String value) {
                                   String v = value == null ? "" : value;
                                   if (v.contains("video_closed") || v.contains("to_list")) return;
@@ -2557,7 +2557,7 @@ jobs:
                   }
 
                   if (state == ST_LOGGING_IN || state == ST_VERIFYING) {
-                      if (verifying || loginModal) {
+if (verifying || loginModal) {
                           webView.evaluateJavascript(
                               "(function(){try{return (window.__dyHandleLoginBack && window.__dyHandleLoginBack()) || 'stay';}catch(e){return 'stay';}})()",
                               null
@@ -2582,7 +2582,7 @@ jobs:
 
               @Override
               protected void onPause() {
-                  super.onPause();
+super.onPause();
                   if (webView != null) CookieManager.getInstance().flush();
               }
 
@@ -2606,7 +2606,7 @@ jobs:
                       applyState();
                       injectCurrent();
                       if (webView != null) {
-                          webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
+webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
                       }
                   } else if (state == ST_ENTERING_CHAT) {
                       if (webView != null) {
