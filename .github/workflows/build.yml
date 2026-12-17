@@ -187,6 +187,7 @@ jobs:
             var headerLastSig = '';
             var headerLastChangeTs = 0;
             var headerLastCount = 0;
+            var coverShownAt = 0;
 
             function log(m) {
               try { if (window.DyBridge && window.DyBridge.onLog) window.DyBridge.onLog(String(m)); } catch (e) {}
@@ -255,6 +256,7 @@ jobs:
 
             function showEnterOverlay() {
               if (!document.body) return;
+              if (coverShownAt && Date.now() - coverShownAt > 6000) return;
               styleOnce();
               var el = document.getElementById('dy-enter-overlay');
               if (!el) {
@@ -695,7 +697,78 @@ jobs:
               return false;
             }
 
-            function findDualRoot() {
+            function isChatPage() {
+              var p = (location.pathname || '').toLowerCase();
+              return p === '/chat' || p.indexOf('/chat/') === 0;
+            }
+
+            function isChatReady() {
+              if (!isChatPage()) return false;
+              if (!document.body) return false;
+              var rs = document.readyState;
+              if (rs !== 'complete' && rs !== 'interactive') return false;
+              var hasSearch = !!document.querySelector('input[placeholder*="搜索"]');
+              var hasEdit = !!document.querySelector('textarea, [contenteditable="true"]');
+              var imgs = document.querySelectorAll('img');
+              var imgCnt = 0;
+              for (var i = 0; i < imgs.length && i < 40; i++) {
+                if (imgs[i].getBoundingClientRect().width >= 12) imgCnt++;
+              }
+              var txt = (document.body.innerText || '').trim();
+              return (hasSearch || hasEdit || imgCnt >= 1) && (hasEdit || hasSearch || txt.length > 8);
+            }
+
+            function findPageChatRoot() {
+              if (!isChatPage() || !document.body) return null;
+              var vw = window.innerWidth;
+              var vh = window.innerHeight;
+              if (vw < 10 || vh < 10) return null;
+              var nodes = document.body.querySelectorAll('div, main, section');
+              var best = null;
+              var bestArea = 0;
+              for (var i = 0; i < nodes.length && i < 1600; i++) {
+                var el = nodes[i];
+                if (!vis(el)) continue;
+                var r = el.getBoundingClientRect();
+                if (r.width < 240 || r.height < 260) continue;
+                if (r.width > vw * 1.3 || r.height > vh * 1.3) continue;
+                if (r.width * r.height <= bestArea) continue;
+                var txt = el.innerText || '';
+                if (txt.indexOf('精选') >= 0 && txt.indexOf('推荐') >= 0 && txt.indexOf('小游戏') >= 0) continue;
+                if (!el.querySelector) continue;
+                var core = el.querySelector('input[placeholder*="搜索"], textarea, [contenteditable="true"], [class*="conversation"], [class*="Conversation"], [class*="session"], [class*="Session"], [class*="chat"], [class*="Chat"]');
+                if (!core && el.querySelectorAll) {
+                  var im = el.querySelectorAll('img');
+                  for (var q = 0; q < im.length && q < 8; q++) {
+                    if (im[q].getBoundingClientRect().width >= 16) { core = im[q]; break; }
+                  }
+                }
+                if (!core) continue;
+                bestArea = r.width * r.height;
+                best = el;
+              }
+              return best;
+            }
+
+            function applyPageLock() {
+              if (!isChatPage()) return false;
+              styleOnce();
+              var root = findPageChatRoot();
+              if (!root) { hideEnterOverlay(); return false; }
+              if (lockedRoot && lockedRoot !== root) lockedRoot.classList.remove('dy-dual-root');
+              lockedRoot = root;
+              if (!root.classList.contains('dy-dual-root')) root.classList.add('dy-dual-root');
+              if (document.documentElement) {
+                document.documentElement.classList.add('dy-locked');
+                document.documentElement.classList.remove('dy-login-mode');
+                document.documentElement.classList.remove('dy-video-active');
+              }
+              if (document.body) document.body.classList.add('dy-locked');
+              hideEnterOverlay();
+              return true;
+            }
+
+          function findDualRoot() {
               var inp = findChatInput();
               var start = inp;
               if (!start) {
@@ -789,6 +862,7 @@ jobs:
             function applyLock() {
               styleOnce();
               hideEnterOverlay();
+              if (isChatPage() && applyPageLock()) return true;
               var root = findDualRoot();
               if (!root) return false;
 
@@ -920,6 +994,8 @@ jobs:
                 hasDrawer: hasDrawer,
                 hasExpand: hasExpand,
                 hasDualChat: !!findDualRoot(),
+                isChatPage: isChatPage(),
+                chatReady: isChatReady(),
                 hasVideoOverlay: isVideoOverlay(),
                 locked: !!lockedRoot && document.body.contains(lockedRoot),
                 headerStableMs: stableMs,
@@ -962,6 +1038,8 @@ jobs:
             window.__dySetMode = function (m) {
               var prev = mode;
               mode = m || 'idle';
+              if (m === 'enter_chat') coverShownAt = Date.now();
+              if (m !== 'enter_chat') coverShownAt = 0;
               if (prev !== mode) {
                 headerLastSig = '';
                 headerLastChangeTs = 0;
@@ -988,6 +1066,13 @@ jobs:
               }
             };
 
+            window.__dyCover = function (on) {
+              try {
+                if (on) { coverShownAt = Date.now(); showEnterOverlay(); }
+                else { coverShownAt = 0; hideEnterOverlay(); }
+              } catch (e) {}
+            };
+
             window.__dyResetStability = function () {
               headerLastSig = '';
               headerLastChangeTs = 0;
@@ -998,7 +1083,7 @@ jobs:
               try {
                 return probe();
               } catch (e) {
-                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0, headerItemCount: 0 };
+                return { is404: false, isVerifying: false, isLoginModal: false, loggedInDom: false, avatarUrl: '', hasLoginEntry: false, hasMsgEntry: false, hasDrawer: false, hasExpand: false, hasDualChat: false, hasVideoOverlay: false, locked: false, headerStableMs: 0, headerItemCount: 0, isChatPage: false, chatReady: false };
               }
             };
 
@@ -1190,6 +1275,11 @@ jobs:
               private static final String UA =
                   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
+              private static final String[] CHAT_URLS = {
+                  "https://www.douyin.com/chat?isPopup=1",
+                  "https://www.douyin.com/chat"
+              };
+
               private FrameLayout root;
               private WebView webView;
               private FrameLayout shellOverlay;
@@ -1203,6 +1293,7 @@ jobs:
 
               private ImageView avatarImg;
               private TextView actionBtn;
+              private TextView hud;
 
               private int state = ST_CHECKING_LOGIN;
               private int stateBeforeVideo = ST_CHAT_LOCKED;
@@ -1238,6 +1329,9 @@ jobs:
               private int expandClickCount = 0;
               private boolean drawerSeenOnce = false;
 
+              private int chatUrlIndex = 0;
+              private boolean onChatPage = false;
+              private long lastApplyLockMs = 0;
               private String avatarUrlCache = "";
               private String injectJs = "";
               private PermissionRequest pendingPermission;
@@ -1422,6 +1516,13 @@ jobs:
                       webView.resumeTimers();
                   }
 
+                  if (hud != null) {
+                      boolean showHud = !inCustom && !inPopup &&
+                          (state == ST_ENTERING_CHAT || state == ST_VERIFYING || state == ST_LOGGING_IN);
+                      hud.setVisibility(showHud ? View.VISIBLE : View.GONE);
+                      if (showHud) hud.bringToFront();
+                  }
+
                   boolean showNativeLoading = !inCustom && !fallbackDialogShown &&
                       (state == ST_LOGGING_IN && !verifying && !loginModal && !inPopup);
                   loadingOverlay.setVisibility(showNativeLoading ? View.VISIBLE : View.GONE);
@@ -1466,6 +1567,13 @@ jobs:
                   }
               }
 
+              private String chatUrl() {
+                  int idx = chatUrlIndex;
+                  if (idx < 0) idx = 0;
+                  if (idx > CHAT_URLS.length - 1) idx = CHAT_URLS.length - 1;
+                  return CHAT_URLS[idx];
+              }
+
               private void enterChatSilently() {
                   loggedIn = true;
                   verifying = false;
@@ -1501,9 +1609,11 @@ jobs:
                   }
 
                   String u = webView.getUrl();
-                  if (u == null || !u.startsWith("https://www.douyin.com")) {
+                  boolean alreadyChat = u != null && u.indexOf("douyin.com/chat") >= 0;
+                  if (!alreadyChat) {
                       webStarted = true;
-                      webView.loadUrl("https://www.douyin.com/");
+                      pageFinishMs = 0;
+                      webView.loadUrl(chatUrl());
                   } else {
                       injectCurrent();
                       webView.evaluateJavascript("if(window.__dyResetStability){window.__dyResetStability();}", null);
@@ -1632,7 +1742,7 @@ jobs:
                       webView.clearHistory();
                   } catch (Exception e) {}
                   webStarted = true;
-                  webView.loadUrl("https://www.douyin.com/");
+                  webView.loadUrl(chatUrl());
               }
 
               private void reloadEnterRoot() {
@@ -1657,12 +1767,14 @@ jobs:
                       webView.clearHistory();
                   } catch (Exception e) {}
                   webStarted = true;
+                  pageFinishMs = 0;
+                  if (enterReloadCount >= 2) chatUrlIndex = 1;
                   webView.setVisibility(View.VISIBLE);
                   webView.setAlpha(1f);
                   webView.onResume();
                   webView.resumeTimers();
                   if (!webView.hasFocus()) webView.requestFocus();
-                  webView.loadUrl("https://www.douyin.com/");
+                  webView.loadUrl(chatUrl());
                   applyState();
               }
 
@@ -1806,6 +1918,17 @@ jobs:
                   );
               }
 
+              private String stateName() {
+                  if (state == ST_CHECKING_LOGIN) return "check";
+                  if (state == ST_UNLOGGED) return "idle";
+                  if (state == ST_LOGGING_IN) return "login";
+                  if (state == ST_VERIFYING) return "verify";
+                  if (state == ST_ENTERING_CHAT) return "enter";
+                  if (state == ST_CHAT_LOCKED) return "locked";
+                  if (state == ST_VIDEO_PLAYING) return "video";
+                  return "?";
+              }
+
               private void onProbeResult(WebView wv, JSONObject o) {
                   boolean is404 = o.optBoolean("is404", false);
                   boolean isVer = o.optBoolean("isVerifying", false);
@@ -1817,6 +1940,8 @@ jobs:
                   boolean hasDrawer = o.optBoolean("hasDrawer", false);
                   boolean hasExpand = o.optBoolean("hasExpand", false);
                   boolean hasDual = o.optBoolean("hasDualChat", false);
+                  boolean isChat = o.optBoolean("isChatPage", false);
+                  boolean chatReady = o.optBoolean("chatReady", false);
                   boolean hasVideo = o.optBoolean("hasVideoOverlay", false);
                   boolean locked = o.optBoolean("locked", false);
                   double headerStableMs = o.optDouble("headerStableMs", 0);
@@ -1828,6 +1953,19 @@ jobs:
                   }
 
                   long now = SystemClock.uptimeMillis();
+
+                  if (hud != null) {
+                      String u = wv.getUrl() == null ? "" : wv.getUrl();
+                      String pathOnly = u.replace("https://www.douyin.com", "");
+                      if (pathOnly.length() > 22) pathOnly = pathOnly.substring(0, 22);
+                      hud.setText(stateName()
+                          + " " + pathOnly
+                          + "\nchat:" + (isChat ? 1 : 0) + " ready:" + (chatReady ? 1 : 0)
+                          + " lock:" + (locked ? 1 : 0)
+                          + "\nck:" + (hasLoginCookie() ? 1 : 0) + " dlg:" + (isLoginMod ? 1 : 0)
+                          + " ver:" + (isVer ? 1 : 0)
+                          + " r:" + enterReloadCount + " t:" + ((now - enterStartMs) / 1000));
+                  }
 
                   if (state == ST_CHECKING_LOGIN) {
                       state = ST_UNLOGGED;
@@ -1888,7 +2026,78 @@ jobs:
                   }
 
                   if (state == ST_ENTERING_CHAT) {
+                      onChatPage = isChat;
                       if (headerItemCount > maxHeaderCount) maxHeaderCount = headerItemCount;
+                      if (is404) {
+                          handle404();
+                          return;
+                      }
+                      if (isChat && isLoginMod) {
+                          chatLocked = false;
+                          verifying = false;
+                          loginModal = false;
+                          onChatPage = true;
+                          wv.evaluateJavascript("if(window.__dyCover){window.__dyCover(false);}", null);
+                          if (now - enterStartMs > 240000) {
+                              showTimeoutDialog("私信页登录超时", ST_UNLOGGED);
+                          }
+                          return;
+                      }
+                      if (isVer || (isLoginMod && !hasLoginCookie())) {
+                          verifying = true;
+                          loginModal = true;
+                          state = ST_VERIFYING;
+                          applyState();
+                          return;
+                      }
+                      if (isChat && !chatReady && now - enterStartMs > 25000
+                          && enterReloadCount < 3 && now - lastReloadInEnterMs > 8000) {
+                          reloadEnterRoot();
+                          return;
+                      }
+                      if (now - lastEnterLogMs >= 1000) {
+                          lastEnterLogMs = now;
+                          Log.d("DyClean", "enter url=" + (wv.getUrl() == null ? "" : wv.getUrl())
+                              + " chatPage=" + isChat + " chatReady=" + chatReady + " locked=" + locked
+                              + " login=" + hasLogin + " ver=" + isVer + " modal=" + isLoginMod
+                              + " reload=" + enterReloadCount);
+                      }
+                      boolean enterSettled = (pageFinishMs == 0)
+                          ? (now - enterStartMs >= 2500)
+                          : (now - pageFinishMs >= 1200);
+                      if (isChat && chatReady && enterSettled) {
+                          chatLocked = true;
+                          verifying = false;
+                          loginModal = false;
+                          onChatPage = true;
+                          state = ST_CHAT_LOCKED;
+                          applyState();
+                          wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}", null);
+                          wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
+                          return;
+                      }
+                      if (!isChat && enterSettled && now - enterStartMs >= 2500) {
+                          if (!hasLoginCookie() && (hasLogin || isLoginMod)) {
+                              loggedIn = false;
+                              verifying = false;
+                              loginModal = false;
+                              state = ST_UNLOGGED;
+                              applyState();
+                              return;
+                          }
+                          if (enterReloadCount < 3 && now - lastReloadInEnterMs > 3000) {
+                              reloadEnterRoot();
+                              return;
+                          }
+                      }
+                      if (!isChat && now - overallEnterStartMs > 45000) {
+                          showTimeoutDialog("进入私信超时", ST_UNLOGGED);
+                          return;
+                      }
+                      return;
+                  }
+
+                  if (state == ST_CHAT_LOCKED) {
                       if (is404) {
                           handle404();
                           return;
@@ -1900,174 +2109,20 @@ jobs:
                           applyState();
                           return;
                       }
-                      if (hasVideo) return;
-
-                      if (hasDual) {
-                          wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}if(window.__dyApplyLock){window.__dyApplyLock();}", null);
-                          chatLocked = true;
-                          verifying = false;
-                          loginModal = false;
-                          state = ST_CHAT_LOCKED;
-                          applyState();
-                          injectCurrent();
-                          return;
-                      }
-
-                      if (overallEnterStartMs > 0 && now - overallEnterStartMs > 60000) {
-                          if (popupBox.getVisibility() == View.VISIBLE) closePopup();
-                          showTimeoutDialog("进入私信超时", ST_UNLOGGED);
-                          return;
-                      }
-
-                      if (now - lastEnterLogMs >= 1000) {
-                          lastEnterLogMs = now;
-                          Log.d("DyClean", "enter phase=" + enterPhase + " url=" + (wv.getUrl() == null ? "" : wv.getUrl())
-                              + " hCount=" + headerItemCount + " maxH=" + maxHeaderCount + " stable=" + ((int) headerStableMs)
-                              + " msg=" + hasMsgEntry + " drawer=" + hasDrawer + " expand=" + hasExpand
-                              + " dual=" + hasDual + " login=" + hasLogin + " ver=" + isVer + " modal=" + isLoginMod);
-                      }
-
-                      if (enterPhase == PHASE_WAIT_STABLE) {
-                          boolean initialWaitOk = (now - enterStartMs) >= 4000;
-                          boolean pageSettled = (pageFinishMs == 0) || (now - pageFinishMs >= 3000);
-                          boolean layoutStable = headerStableMs >= 1800.0;
-                          boolean converged = headerItemCount > 0 && (headerItemCount <= 5 || (maxHeaderCount >= 5 && headerItemCount < maxHeaderCount));
-                          boolean ready = initialWaitOk && pageSettled && layoutStable && converged && hasMsgEntry && !hasLogin && !isLoginMod && !isVer;
-                          if (ready) {
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 2000;
-                              return;
-                          }
-                          if (initialWaitOk && (headerItemCount >= 4 || !hasMsgEntry) && now - lastWakeMs > 2000) {
-                              lastWakeMs = now;
-                              wakeWebView();
-                          }
-                          if (now - phaseStartMs > 28000) {
-                              if (hasMsgEntry && hasLoginCookie()) {
-                                  resetEnterPhases(PHASE_CLICK_MSG);
-                                  lastPhaseActionMs = now - 2000;
-                              } else if (enterReloadCount < 3) {
-                                  reloadEnterRoot();
-                              } else {
-                                  showTimeoutDialog("页面未就绪", ST_UNLOGGED);
-                              }
-                          }
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_CLICK_MSG) {
-                          if (hasDrawer) {
-                              drawerSeenOnce = true;
-                              drawerFirstSeenMs = now;
-                              resetEnterPhases(PHASE_DRAWER_STABLE);
-                              return;
-                          }
-                          if (now - phaseStartMs > 20000 && enterReloadCount < 3) {
-                              reloadEnterRoot();
-                              return;
-                          }
-                          if (now - lastPhaseActionMs >= 1300) {
-                              if (headerStableMs >= 1000.0 && hasMsgEntry) {
-                                  findAndTap(wv, "msg_entry");
-                                  lastPhaseActionMs = now;
-                                  msgClickCount++;
-                              } else if (now - lastWakeMs > 2000) {
-                                  lastWakeMs = now;
-                                  wakeWebView();
-                              }
-                          }
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_DRAWER_STABLE) {
-                          if (!hasDrawer) {
-                              if (now - phaseStartMs < 1500) return;
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 1300;
-                              return;
-                          }
-                          if (drawerFirstSeenMs == 0) drawerFirstSeenMs = now;
-                          if ((now - drawerFirstSeenMs >= 900 && hasExpand) || (now - drawerFirstSeenMs >= 4500)) {
-                              resetEnterPhases(PHASE_CLICK_EXPAND);
-                              lastPhaseActionMs = now - 1000;
-                          }
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_CLICK_EXPAND) {
-                          if (hasDrawer) {
-                              if (expandClickCount < 4) {
-                                  if (now - lastPhaseActionMs >= 1000 && hasExpand) {
-                                      findAndTap(wv, "drawer_expand");
-                                      lastPhaseActionMs = now;
-                                      expandClickCount++;
-                                  }
-                              } else if (now - phaseStartMs > 7000) {
-                                  if (enterReloadCount < 3) {
-                                      reloadEnterRoot();
-                                  } else {
-                                      resetEnterPhases(PHASE_CLICK_MSG);
-                                      lastPhaseActionMs = now - 1300;
-                                      msgClickCount++;
-                                  }
-                              }
-                              return;
-                          }
-                          resetEnterPhases(PHASE_WAIT_DUAL);
-                          return;
-                      }
-
-                      if (enterPhase == PHASE_WAIT_DUAL) {
-                          if (hasDrawer) {
-                              resetEnterPhases(PHASE_CLICK_EXPAND);
-                              return;
-                          }
-                          if (popupBox.getVisibility() == View.VISIBLE) {
-                              if (now - phaseStartMs > 15000) {
-                                  closePopup();
-                                  if (enterReloadCount < 3) reloadEnterRoot();
-                                  else resetEnterPhases(PHASE_CLICK_MSG);
-                              }
-                              return;
-                          }
-                          if (hasMsgEntry && now - phaseStartMs > 4000) {
-                              resetEnterPhases(PHASE_CLICK_MSG);
-                              lastPhaseActionMs = now - 1300;
-                              return;
-                          }
-                          if (now - phaseStartMs > 12000) {
-                              if (enterReloadCount < 3) reloadEnterRoot();
-                              else resetEnterPhases(PHASE_CLICK_MSG);
-                          }
-                          return;
-                      }
-                  }
-
-                  if (state == ST_CHAT_LOCKED) {
-                      if (is404) {
-                          handle404();
-                          return;
-                      }
-                      if (isVer || isLoginMod) {
-                          verifying = true;
-                          loginModal = true;
-                          state = ST_VERIFYING;
-                          applyState();
-                          return;
-                      }
-                      if (hasVideo) {
-                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(true);}", null);
-                          return;
-                      } else {
-                          wv.evaluateJavascript("if(window.__dySetVideoActive){window.__dySetVideoActive(false);}", null);
-                      }
-                      if (hasDual) {
-                          if (!locked) {
+                      if (isChat) {
+                          onChatPage = true;
+                          if (!locked && now - lastApplyLockMs >= 700) {
+                              lastApplyLockMs = now;
+                              wv.evaluateJavascript("if(window.__dySetMode){window.__dySetMode('locked_chat');}", null);
                               wv.evaluateJavascript("if(window.__dyApplyLock){window.__dyApplyLock();}", null);
                           }
+                          if (!locked && now - lastLostRecoverMs > 10000) {
+                              lastLostRecoverMs = now;
+                              enterChatSilently();
+                          }
                           return;
                       }
-                      if (now - lastLostRecoverMs > 2500) {
+                      if (now - lastLostRecoverMs > 2000) {
                           lastLostRecoverMs = now;
                           enterChatSilently();
                       }
@@ -2416,6 +2471,20 @@ jobs:
                   root.addView(customBox, new FrameLayout.LayoutParams(
                       ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
+                  hud = new TextView(this);
+                  hud.setTextColor(Color.parseColor("#5CFFC8"));
+                  hud.setTextSize(10);
+                  hud.setTypeface(Typeface.MONOSPACE);
+                  hud.setPadding(dp(6), dp(4), dp(6), dp(4));
+                  hud.setBackgroundColor(Color.parseColor("#B3000000"));
+                  hud.setVisibility(View.GONE);
+                  FrameLayout.LayoutParams hudLp = new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.TOP | Gravity.START);
+                  hudLp.topMargin = dp(28);
+                  hudLp.leftMargin = dp(8);
+                  root.addView(hud, hudLp);
+
                   setContentView(root);
 
                   actionBtn.setOnClickListener(new View.OnClickListener() {
@@ -2531,6 +2600,16 @@ jobs:
                   }
 
                   if (state == ST_CHAT_LOCKED || state == ST_VIDEO_PLAYING) {
+                      if (onChatPage) {
+                          long nowB = SystemClock.uptimeMillis();
+                          if (nowB - lastBackMs < 2000) {
+                              moveTaskToBack(true);
+                          } else {
+                              lastBackMs = nowB;
+                              Toast.makeText(MainActivity.this, "已锁定私信界面", Toast.LENGTH_SHORT).show();
+                          }
+                          return;
+                      }
                       final WebView wv = webView;
                       wv.evaluateJavascript(
                           "(function(){try{return (window.__dyHandleBack && window.__dyHandleBack()) || 'stay';}catch(e){return 'stay';}})()",
